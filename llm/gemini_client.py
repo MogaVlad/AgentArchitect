@@ -175,24 +175,31 @@ class GeminiClient:
             return "[Error: Gemini not initialized. Check API key.]"
 
         try:
-            gemini_history = []
             is_gemma = "gemma" in self.MODEL.lower()
 
-            if history:
-                for i, msg in enumerate(history):
-                    role = msg.get("role", "user")
-                    content = msg.get("content", "")
-                    gemini_role = "model" if role in ("agent", "model", "assistant") else "user"
+            turns = []
+            for msg in history or []:
+                role = msg.get("role", "user")
+                gemini_role = "model" if role in ("agent", "model", "assistant") else "user"
+                turns.append([gemini_role, msg.get("content", "")])
 
-                    if is_gemma and i == 0 and gemini_role == "user":
-                        content = f"System Instructions:\n{system_prompt}\n\nUser Input:\n{content}"
+            # Gemma has no system_instruction support, so the system prompt
+            # (agent role, constraints, tool results) must travel inside the
+            # first user turn — on every request, including follow-ups.
+            if is_gemma:
+                if not turns:
+                    user_message = f"System Instructions:\n{system_prompt}\n\nUser Input:\n{user_message}"
+                elif turns[0][0] == "user":
+                    turns[0][1] = f"System Instructions:\n{system_prompt}\n\nUser Input:\n{turns[0][1]}"
+                else:
+                    # Follow-ups start with the agent's own answer; open with a
+                    # user turn so roles alternate user/model/user.
+                    turns.insert(0, ["user", f"System Instructions:\n{system_prompt}"])
 
-                    gemini_history.append(
-                        types.Content(role=gemini_role, parts=[types.Part.from_text(text=content)])
-                    )
-
-            if is_gemma and not history:
-                user_message = f"System Instructions:\n{system_prompt}\n\nUser Input:\n{user_message}"
+            gemini_history = [
+                types.Content(role=role, parts=[types.Part.from_text(text=text)])
+                for role, text in turns
+            ]
 
             config_kwargs = {
                 "temperature": 0.4,
