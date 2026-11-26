@@ -11,6 +11,7 @@ _UNITS = {
     "corridor_width": "m",
     "borderline_corridor_width": "m",
     "exit_capacity": "people",
+    "exit_load": "people",
     "exit_count": "exits",
 }
 
@@ -44,7 +45,9 @@ def build_tool_report(
     distances: Optional[Dict[str, Any]],
     plan: Optional[Dict[str, Any]],
     parsed_plan: Optional[Dict[str, Any]] = None,
+    extra: Optional[Dict[str, Any]] = None,
 ) -> str:
+    """`extra` holds the parsed results of the exit_load, route_redundancy and room_schedule tools."""
     lines = [
         f"## {agent_name}: report from the tool results",
         "",
@@ -101,4 +104,55 @@ def build_tool_report(
             lines.append(f"| {_space_name(plan, room_id)} | {shown} |")
         lines.append("")
 
+    extra = extra or {}
+    lines += _exit_load_section(extra.get("exit_load"), plan)
+    lines += _blocked_routes_section(extra.get("route_redundancy"), plan)
+    lines += _room_schedule_section(extra.get("room_schedule"), plan)
+
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _num(value: Any) -> str:
+    return f"{value:g}" if isinstance(value, (int, float)) else "–"
+
+
+def _exit_load_section(data: Any, plan: Optional[Dict[str, Any]]) -> List[str]:
+    if not isinstance(data, dict) or not data.get("exits"):
+        return []
+    lines = ["### Load on each exit", "", "| Exit | Width | People sent to it | Capacity | Use |", "|---|---|---|---|---|"]
+    for e in data["exits"]:
+        use = f"{_num(e.get('utilisation_percent'))} %" if e.get("utilisation_percent") is not None else "–"
+        lines.append(f"| {e.get('exit')} ({_space_name(plan, str(e.get('space', '')))}) | {_num(e.get('width_m'))} m "
+                     f"| {_num(e.get('load'))} | {_num(e.get('capacity'))} | {use} |")
+    if data.get("unreachable_rooms"):
+        names = ", ".join(_space_name(plan, r["room"]) for r in data["unreachable_rooms"])
+        lines += ["", f"No exit reachable from: {names}."]
+    return lines + [""]
+
+
+def _blocked_routes_section(data: Any, plan: Optional[Dict[str, Any]]) -> List[str]:
+    if not isinstance(data, dict):
+        return []
+    lines = ["### If one route were blocked", ""]
+    failures = data.get("single_points_of_failure") or []
+    if not failures:
+        return lines + [f"Blocking any one of the {data.get('elements_checked', 0)} corridors, exits and shared doors "
+                        "still leaves every room a way out.", ""]
+    for f in failures:
+        rooms = ", ".join(_space_name(plan, r) for r in f.get("rooms_cut_off", []))
+        lines.append(f"- Blocking {f.get('kind')} **{f.get('element')}** cuts off {f.get('people_cut_off')} people: {rooms}.")
+    return lines + [""]
+
+
+def _room_schedule_section(data: Any, plan: Optional[Dict[str, Any]]) -> List[str]:
+    if not isinstance(data, dict) or not data.get("per_floor"):
+        return []
+    lines = ["### Room schedule", "", "| Floor | Rooms | Area | People |", "|---|---|---|---|"]
+    for f in data["per_floor"]:
+        lines.append(f"| {f.get('floor')} | {f.get('rooms')} | {_num(f.get('area_m2'))} m² | {f.get('people')} |")
+    mismatches = data.get("area_mismatches") or []
+    if mismatches:
+        lines += ["", f"Outline area differs from the declared area by more than {_num(data.get('tolerance_percent'))} %:"]
+        lines += [f"- {_space_name(plan, m['space'])}: outline {_num(m['outline_area_m2'])} m², "
+                  f"declared {_num(m['declared_area_m2'])} m² ({_num(m['difference_percent'])} %)." for m in mismatches]
+    return lines + [""]

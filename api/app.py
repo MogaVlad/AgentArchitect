@@ -479,11 +479,17 @@ def run_agent(agent_id: str, req: RunRequest):
                     distances = json.loads(result.tool_results.get("pathfinding", "null"))
                 except (TypeError, ValueError):
                     distances = None
+                extra = {}
+                for name in ("exit_load", "route_redundancy", "room_schedule"):
+                    try:
+                        extra[name] = json.loads(result.tool_results.get(name, "null"))
+                    except (TypeError, ValueError):
+                        pass
                 answer_source = "tools"
                 success, error = True, None
                 response = build_tool_report(
                     agent.name, violations, metrics, distances if isinstance(distances, dict) else None,
-                    plan, parsed.get("parsed_plan"),
+                    plan, parsed.get("parsed_plan"), extra,
                 )
             elif not result.success and model_issue:
                 error = f"{model_issue['title']}. {model_issue['detail']}"
