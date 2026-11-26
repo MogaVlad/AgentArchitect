@@ -507,9 +507,16 @@ textarea {
   left: 24px;
   max-width: 60%;
   margin: 0;
-  color: var(--major);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--ink-2);
   font-size: 13px;
   pointer-events: none;
+}
+
+.undrawn b {
+  color: var(--ink);
 }
 
 /* Title block, bottom right of the sheet, as on a drawing. */
@@ -1988,4 +1995,17 @@ details.rules ul {
 .demo-notice .fix {
   margin-top: 6px;
   color: var(--ink);
+}
+
+
+/* Run controls while running: the run button plus Stop. */
+.run-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.stopped-note {
+  margin: 14px 20px;
+  color: var(--ink-2);
 }

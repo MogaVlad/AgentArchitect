@@ -1,5 +1,5 @@
 import { Moon, Sun } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import AgentRail, { type LearnView } from './components/AgentRail'
 import AgentBuilder from './components/AgentBuilder'
@@ -167,6 +167,10 @@ export default function App() {
     setRuns((all) => (all[k] ? { ...all, [k]: fn(all[k]) } : all))
   }, [])
 
+  // One abort handle per running run, so Stop can cancel it.
+  const controllers = useRef<Record<string, AbortController>>({})
+  const stopRun = (k: string) => controllers.current[k]?.abort()
+
   const startRun = useCallback(
     async (target: Agent) => {
       const isParser = target.id === PARSER
@@ -180,13 +184,23 @@ export default function App() {
         ...all,
         [k]: { status: 'running', trace: [], startedAt: Date.now(), messages: [], sending: false, turnsLeft: MAX_TURNS },
       }))
+      const controller = new AbortController()
+      controllers.current[k] = controller
       try {
         const runTarget: api.RunTarget = isParser ? { source_id: sourceId! } : { plan_id: planId! }
-        const result = await api.runAgent(target.id, runTarget, findings, (m) =>
-          update(k, (r) => ({ ...r, trace: [...r.trace, m] })),
+        const result = await api.runAgent(
+          target.id,
+          runTarget,
+          findings,
+          (m) => update(k, (r) => ({ ...r, trace: [...r.trace, m] })),
+          controller.signal,
         )
         update(k, (r) => ({ ...r, status: result.success ? 'done' : 'error', result, finishedAt: Date.now() }))
       } catch (e) {
+        if (controller.signal.aborted) {
+          update(k, (r) => ({ ...r, status: 'stopped', finishedAt: Date.now() }))
+          return
+        }
         update(k, (r) => ({
           ...r,
           status: 'error',
@@ -203,6 +217,8 @@ export default function App() {
             session_id: null,
           },
         }))
+      } finally {
+        if (controllers.current[k] === controller) delete controllers.current[k]
       }
     },
     [planId, sourceId, runs, update],
@@ -418,6 +434,7 @@ export default function App() {
             selectedFinding={selectedFinding}
             spaceFilter={spaceFilter}
             onRun={() => startRun(agent)}
+            onStop={() => stopRun(key(agent.id))}
             onRunSource={() => {
               if (!sourceAgent) return
               selectAgent(sourceAgent.id)

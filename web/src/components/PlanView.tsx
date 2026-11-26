@@ -75,7 +75,17 @@ export default function PlanView({
     ro.observe(svg)
     return () => ro.disconnect()
   }, [])
-  const [layers, setLayers] = useState({ labels: true, occupancy: true, distances: true, findings: true })
+  type Layers = Record<'labels' | 'occupancy' | 'distances' | 'findings' | 'titleBlock', boolean>
+  // Which layers are shown; remembered between visits.
+  const [layers, setLayers] = useState<Layers>(() => {
+    const base = { labels: true, occupancy: true, distances: true, findings: true, titleBlock: true }
+    try {
+      return { ...base, ...JSON.parse(localStorage.getItem('aa-layers') ?? '{}') }
+    } catch {
+      return base
+    }
+  })
+  useEffect(() => localStorage.setItem('aa-layers', JSON.stringify(layers)), [layers])
   const [hover, setHover] = useState<Hover>(null)
   const [dragging, setDragging] = useState(false)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
@@ -644,11 +654,14 @@ export default function PlanView({
 
       {undrawn.length > 0 && (
         <p className="undrawn">
-          Not drawn, no outline in the plan data: {undrawn.map((s) => `${s.name} (${s.id})`).join(', ')}
+          <b>Plan data:</b> {undrawn.map((s) => `${s.name} (${s.id})`).join(', ')}{' '}
+          {undrawn.length === 1 ? 'has' : 'have'} no outline in the floor plan file, so {undrawn.length === 1 ? 'it is' : 'they are'} not
+          drawn.
         </p>
       )}
 
       {/* Title block. Every cell comes from the plan, the current zoom, or the run whose findings are shown. */}
+      {layers.titleBlock && (
       <section className="title-block" aria-label="Title block">
         <div className="tb-cell tb-project">
           <span className="tb-label">Project</span>
@@ -698,6 +711,7 @@ export default function PlanView({
           </span>
         </div>
       </section>
+      )}
 
       <div className="sheet-tools">
         <button className="icon-button" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom in" title="Zoom in">
@@ -719,6 +733,7 @@ export default function PlanView({
             ['occupancy', 'Occupancy'],
             ['distances', 'Travel distance'],
             ['findings', 'Findings'],
+            ['titleBlock', 'Title block'],
           ] as const
         ).map(([key, label]) => (
           <label key={key}>
