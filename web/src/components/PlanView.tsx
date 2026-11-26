@@ -89,14 +89,31 @@ export default function PlanView({
   // The fitted view leaves room for the exit arrows (left), the dimension
   // line (right), the title and whole-building findings (top), and the
   // dimension line, scale bar and layer bar (bottom).
+  // Exit arrows reach past the walls; dimension lines and the fitted view keep clear of them.
+  const exitReach = useMemo(() => {
+    let right = bounds.maxX
+    let bottom = bounds.maxY
+    for (const e of plan.exits) {
+      const space = plan.rooms.find((x) => x.id === e.room_id) ?? plan.corridors.find((x) => x.id === e.room_id)
+      if (!space?.polygon.length) continue
+      const [cx, cy] = centroid(space.polygon)
+      // Exits on the right or bottom walls point right or down, past the drawing.
+      if (e.position[0] >= bounds.maxX - 0.01 && cx < e.position[0]) right = Math.max(right, e.position[0] + unit * 3.2)
+      if (e.position[1] >= bounds.maxY - 0.01 && cy < e.position[1]) bottom = Math.max(bottom, e.position[1] + unit * 4.2)
+    }
+    return { right, bottom }
+  }, [plan, bounds, unit])
+  const dimX = Math.max(bounds.maxX + unit * 2, exitReach.right + unit * 1.4)
+  const dimY = Math.max(bounds.maxY + unit * 2, exitReach.bottom + unit * 1.4)
+
   const fitView = useCallback(
     (): View => ({
       x: bounds.minX - unit * 4.5,
       y: bounds.minY - unit * 6,
-      w: planW + unit * 9,
-      h: planH + unit * 14,
+      w: dimX + unit * 2.5 - (bounds.minX - unit * 4.5),
+      h: dimY + unit * 12 - (bounds.minY - unit * 6),
     }),
-    [bounds, planW, planH, unit],
+    [bounds, unit, dimX, dimY],
   )
 
   // Starts fitted; App remounts this component (key = plan id) when the plan changes.
@@ -281,11 +298,9 @@ export default function PlanView({
 
   // Hatch spacing and dimension offsets are in plan metres, so they scale with the drawing.
   const hatch = unit * 0.45
-  const dimY = bounds.maxY + unit * 2
-  const dimX = bounds.maxX + unit * 2
   const tick = unit * 0.35
   const scaleLen = niceLength(span / 3)
-  const scaleY = bounds.maxY + unit * 4.4
+  const scaleY = dimY + unit * 2.4
 
   return (
     <div className="sheet" ref={wrapRef}>
@@ -365,7 +380,8 @@ export default function PlanView({
           const rad = (angle * Math.PI) / 180
           let nx = -Math.sin(rad)
           let ny = Math.cos(rad)
-          const room = plan.rooms.find((x) => x.id === e.room_id)
+          // An exit can belong to a room or a corridor; the arrow points away from that space.
+          const room = plan.rooms.find((x) => x.id === e.room_id) ?? plan.corridors.find((x) => x.id === e.room_id)
           if (room?.polygon.length) {
             const [cx, cy] = centroid(room.polygon)
             if (nx * (cx - e.position[0]) + ny * (cy - e.position[1]) > 0) {
