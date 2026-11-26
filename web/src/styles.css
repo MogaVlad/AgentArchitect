@@ -1814,8 +1814,16 @@ details.rules ul {
 }
 
 /* ── Agent builder ── */
+/* The form and its heading share one centred column. */
 .builder-form {
   max-width: 900px;
+  margin: 0 auto;
+}
+
+.builder .learn-head > * {
+  max-width: 836px; /* the form's 900 px minus its side padding */
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .builder-form fieldset {
