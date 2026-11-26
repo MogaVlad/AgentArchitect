@@ -27,7 +27,14 @@ type Hover =
   | { kind: 'finding'; v: Violation; px: number; py: number }
   | null
 
-const MAX_TRAVEL = 30
+/** Largest "round" length (1, 2, 5, 10, 20, 50 m …) that fits in `max` metres. */
+function niceLength(max: number): number {
+  let best = 1
+  for (const base of [1, 2, 5]) {
+    for (let p = 1; p <= 1000; p *= 10) if (base * p <= max) best = Math.max(best, base * p)
+  }
+  return best
+}
 
 export default function PlanView({ plan, distances, violations, selectedId, selectedSpace, onSelectFinding, onSelectSpace }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -38,18 +45,23 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
 
   const bounds = useMemo(() => planBounds(plan), [plan])
-  const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
-  const unit = span / 42 // base text size in plan metres
+  const planW = bounds.maxX - bounds.minX
+  const planH = bounds.maxY - bounds.minY
+  const span = Math.max(planW, planH)
+  const unit = span / 42 // base text size, in plan metres
 
-  const fitView = useCallback((): View => {
-    const pad = span * 0.08
-    return {
-      x: bounds.minX - pad,
-      y: bounds.minY - pad * 2.2, // room for the sheet title
-      w: bounds.maxX - bounds.minX + pad * 2,
-      h: bounds.maxY - bounds.minY + pad * 4.2, // room for title and the layer bar
-    }
-  }, [bounds, span])
+  // The fitted view leaves room for the exit arrows (left), the dimension
+  // line (right), the title and whole-building findings (top), and the
+  // dimension line, scale bar and layer bar (bottom).
+  const fitView = useCallback(
+    (): View => ({
+      x: bounds.minX - unit * 4.5,
+      y: bounds.minY - unit * 6,
+      w: planW + unit * 9,
+      h: planH + unit * 14,
+    }),
+    [bounds, planW, planH, unit],
+  )
 
   // Starts fitted; App remounts this component (key = plan id) when the plan changes.
   const [view, setView] = useState<View>(fitView)
@@ -72,6 +84,10 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
     }
     return map
   }, [plan, violations])
+
+  // A room's distance is drawn in red only when the validator reported a
+  // travel-distance violation for that room.
+  const flaggedDistance = (id: string) => (findingsBySpace.get(id) ?? []).some((v) => v.rule === 'travel_distance')
 
   const r = unit * 0.62
   const gap = r * 2.5
@@ -210,9 +226,15 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
 
   const selected = violations.find((v) => v.id === selectedId)
   const selectedSpaces = selected ? locationSpaces(plan, selected.location) : selectedSpace ? [selectedSpace] : []
-  const fs = unit
-
   const hoveredSpace = hover?.kind === 'space' ? spaces.find((s) => s.id === hover.id) : undefined
+
+  // Hatch spacing and dimension offsets are in plan metres, so they scale with the drawing.
+  const hatch = unit * 0.45
+  const dimY = bounds.maxY + unit * 2
+  const dimX = bounds.maxX + unit * 2
+  const tick = unit * 0.35
+  const scaleLen = niceLength(span / 3)
+  const scaleY = bounds.maxY + unit * 4.4
 
   return (
     <div className="sheet" ref={wrapRef}>
@@ -228,24 +250,45 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
         onPointerUp={onPointerUp}
         onPointerLeave={() => setHover(null)}
       >
+        <defs>
+          {/* Grid in real units: a line every metre, a heavier one every 5 m, aligned to the plan origin. */}
+          <pattern id="grid-1m" width={1} height={1} patternUnits="userSpaceOnUse">
+            <path className="grid-minor" d="M1 0H0V1" />
+          </pattern>
+          <pattern id="grid-5m" width={5} height={5} patternUnits="userSpaceOnUse">
+            <rect width={5} height={5} fill="url(#grid-1m)" />
+            <path className="grid-major" d="M5 0H0V5" />
+          </pattern>
+          {(['critical', 'major', 'minor'] as const).map((s, i) => (
+            <pattern
+              key={s}
+              id={`hatch-${s}`}
+              width={hatch}
+              height={hatch}
+              patternUnits="userSpaceOnUse"
+              patternTransform={`rotate(${i === 1 ? -45 : 45})`}
+            >
+              <line className={`hatch-${s}`} x1={0} y1={0} x2={0} y2={hatch} />
+            </pattern>
+          ))}
+        </defs>
+
+        <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="url(#grid-5m)" pointerEvents="none" />
+
         {spaces.map((s) => {
           const sev = layers.findings ? worstSeverity(findingsBySpace.get(s.id) ?? []) : null
-          const cls = [
-            'space',
-            s.kind === 'corridor' && 'corridor',
-            sev && `sev-${sev}`,
-            hover?.kind === 'space' && hover.id === s.id && 'hovered',
-            selectedSpaces.includes(s.id) && 'selected',
-          ]
+          const cls = ['space', s.kind === 'corridor' && 'corridor', sev && `sev-${sev}`, selectedSpaces.includes(s.id) && 'selected']
             .filter(Boolean)
             .join(' ')
           return <path key={s.id} d={toPath(s.polygon)} className={cls} data-space={s.id} />
         })}
 
+        {hoveredSpace && <path className="space-hover" d={toPath(hoveredSpace.polygon)} />}
+
         {plan.doors.map((d) => {
           const angle = doorAngle(plan, d)
           const w = d.width
-          const room = plan.rooms.find((r) => r.id === d.connects[0]) ?? plan.corridors.find((c) => c.id === d.connects[0])
+          const room = plan.rooms.find((x) => x.id === d.connects[0]) ?? plan.corridors.find((c) => c.id === d.connects[0])
           let side = 1
           if (room?.polygon.length) {
             const [cx, cy] = centroid(room.polygon)
@@ -265,6 +308,57 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
           )
         })}
 
+        {/* Exits: the opening in the wall, an arrow pointing out of the building, and the exit id. */}
+        {plan.exits.map((e) => {
+          const angle = doorAngle(plan, { position: e.position, connects: [e.room_id] })
+          const rad = (angle * Math.PI) / 180
+          let nx = -Math.sin(rad)
+          let ny = Math.cos(rad)
+          const room = plan.rooms.find((x) => x.id === e.room_id)
+          if (room?.polygon.length) {
+            const [cx, cy] = centroid(room.polygon)
+            if (nx * (cx - e.position[0]) + ny * (cy - e.position[1]) > 0) {
+              nx = -nx
+              ny = -ny
+            }
+          }
+          const [px, py] = e.position
+          const tipX = px + nx * unit * 3.2
+          const tipY = py + ny * unit * 3.2
+          const head = unit * 0.45
+          const horizontal = Math.abs(nx) >= Math.abs(ny)
+          return (
+            <g key={e.id}>
+              <title>{`Exit ${e.id}, ${formatNumber(e.width)} m wide`}</title>
+              <line
+                className="door"
+                transform={`translate(${px} ${py}) rotate(${angle})`}
+                x1={-e.width / 2}
+                y1={0}
+                x2={e.width / 2}
+                y2={0}
+              />
+              <path
+                className="exit-arrow"
+                d={`M${px + nx * unit * 0.4} ${py + ny * unit * 0.4} L${tipX} ${tipY}
+                    M${tipX - nx * head - ny * head * 0.8} ${tipY - ny * head + nx * head * 0.8}
+                    L${tipX} ${tipY}
+                    L${tipX - nx * head + ny * head * 0.8} ${tipY - ny * head - nx * head * 0.8}`}
+              />
+              <text
+                className="exit-label"
+                x={horizontal ? tipX : tipX + unit * 0.5}
+                y={horizontal ? tipY - unit * 0.6 : tipY + ny * unit * 0.9}
+                fontSize={unit * 0.7}
+                textAnchor={horizontal ? (nx < 0 ? 'start' : 'end') : 'start'}
+              >
+                EXIT {e.id}
+              </text>
+            </g>
+          )
+        })}
+
+        {/* Room tags: name, room number in a box, then occupancy and distance to the nearest exit. */}
         {layers.labels &&
           spaces.map((s) => {
             const [cx, cy] = centroid(s.polygon)
@@ -272,45 +366,136 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
             const ys = s.polygon.map((p) => p[1])
             const width = Math.max(...xs) - Math.min(...xs)
             const height = Math.max(...ys) - Math.min(...ys)
-            const vertical = height > width * 1.8 // narrow corridors: run the label along them
-            const run = vertical ? height : width
-            const size = Math.min(fs, (run * 0.92) / Math.max(4, s.name.length * 0.5), vertical ? width * 0.7 : Infinity)
-            const dist = distances[s.id]
-            const lines: { text: string; cls: string }[] = []
-            if (layers.occupancy && s.kind === 'room') lines.push({ text: `${s.occupancy} people`, cls: 'sub' })
-            if (layers.distances && dist !== undefined && s.kind === 'room')
-              lines.push(
-                dist === null
-                  ? { text: 'no path to an exit', cls: 'sub blocked' }
-                  : { text: dist === 0 ? 'at exit' : `${formatNumber(dist)} m to exit`, cls: dist > MAX_TRAVEL ? 'sub far' : 'sub' },
-              )
-            const top = cy - ((lines.length * size * 0.95) / 2) + (lines.length ? 0 : size * 0.35)
-            return (
-              <g key={`l-${s.id}`} transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}>
-                <text className="plan-label" x={cx} y={top} fontSize={size}>
-                  {s.name}
+            const name = s.name.toUpperCase()
+
+            if (s.kind === 'corridor') {
+              const vertical = height > width * 1.8
+              const run = vertical ? height : width
+              const label = `${name}  ${formatNumber((s as { width: number }).width)} m`
+              const size = Math.min(unit * 0.8, (run * 0.9) / (label.length * 0.5), (vertical ? width : height) * 0.6)
+              return (
+                <text
+                  key={`l-${s.id}`}
+                  className="plan-label sub"
+                  x={cx}
+                  y={cy + size * 0.35}
+                  fontSize={size}
+                  transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}
+                  style={{ letterSpacing: '0.08em', fontWeight: 600 }}
+                >
+                  {label}
                 </text>
-                {lines.map((l, i) => (
-                  <text key={i} className={`plan-label ${l.cls}`} x={cx} y={top + (i + 1) * size * 1.05} fontSize={size * 0.85}>
-                    {l.text}
+              )
+            }
+
+            const dist = distances[s.id]
+            const people = layers.occupancy ? `${s.occupancy} people` : ''
+            const distText =
+              !layers.distances || dist === undefined
+                ? ''
+                : dist === null
+                  ? 'no path to an exit'
+                  : dist === 0
+                    ? 'at exit'
+                    : `${dist.toFixed(1)} m to exit`
+            const distClass = dist === null || flaggedDistance(s.id) ? 'flagged' : ''
+            // Text widths are estimated from character counts (condensed face, ~0.5 em per character).
+            const fitsWidth = (chars: number, scale: number) => (width * 0.9) / (chars * 0.5 * scale)
+            const oneLine = people && distText ? `${people}, ${distText}` : people || distText
+            let size = Math.min(unit * 0.95, fitsWidth(name.length, 1.04))
+            // Occupancy and distance share a line when it fits, otherwise they get one line each.
+            let split = false
+            if (oneLine && fitsWidth(oneLine.length, 0.82) < size * 0.85 && people && distText) split = true
+            const infoLines = !oneLine ? 0 : split ? 2 : 1
+            if (oneLine) size = Math.min(size, fitsWidth(split ? Math.max(people.length, distText.length) : oneLine.length, 0.82))
+            const lineCount = 2.3 + infoLines * 1.1
+            size = Math.min(size, (height * 0.85) / lineCount)
+            const boxW = size * (s.id.length * 0.55 + 0.9)
+            const boxH = size * 1.05
+            const top = cy - (lineCount * size) / 2 + size * 0.8
+            const infoY = top + size * 2.45
+            return (
+              <g key={`l-${s.id}`}>
+                <text className="plan-label" x={cx} y={top} fontSize={size}>
+                  {name}
+                </text>
+                <rect className="tag-box" x={cx - boxW / 2} y={top + size * 0.3} width={boxW} height={boxH} />
+                <text className="plan-label sub" x={cx} y={top + size * 1.08} fontSize={size * 0.75}>
+                  {s.id}
+                </text>
+                {infoLines === 1 && (
+                  <text className="plan-label sub" x={cx} y={infoY} fontSize={size * 0.82}>
+                    {people}
+                    {people && distText ? ', ' : ''}
+                    {distText && <tspan className={distClass}>{distText}</tspan>}
                   </text>
-                ))}
+                )}
+                {infoLines === 2 && (
+                  <>
+                    <text className="plan-label sub" x={cx} y={infoY} fontSize={size * 0.82}>
+                      {people}
+                    </text>
+                    <text className={`plan-label sub ${distClass}`} x={cx} y={infoY + size * 1.0} fontSize={size * 0.82}>
+                      {distText}
+                    </text>
+                  </>
+                )}
               </g>
             )
           })}
 
-        {plan.exits.map((e) => (
-          <g key={e.id} className="exit-sign" transform={`translate(${e.position[0]} ${e.position[1]})`}>
-            <title>{`Exit ${e.id}, ${formatNumber(e.width)} m wide`}</title>
-            <rect x={-fs * 1.5} y={-fs * 0.62} width={fs * 3} height={fs * 1.24} rx={fs * 0.2} />
-            <text y={fs * 0.32} fontSize={fs * 0.9}>
-              EXIT
-            </text>
-          </g>
-        ))}
+        {/* Overall dimensions of the drawing, measured from the plan's outline. */}
+        <g>
+          <line className="dim" x1={bounds.minX} y1={dimY} x2={bounds.maxX} y2={dimY} />
+          <line className="dim" x1={bounds.minX} y1={dimY - tick * 1.6} x2={bounds.minX} y2={dimY + tick * 1.6} />
+          <line className="dim" x1={bounds.maxX} y1={dimY - tick * 1.6} x2={bounds.maxX} y2={dimY + tick * 1.6} />
+          <line className="dim" x1={bounds.minX - tick} y1={dimY + tick} x2={bounds.minX + tick} y2={dimY - tick} />
+          <line className="dim" x1={bounds.maxX - tick} y1={dimY + tick} x2={bounds.maxX + tick} y2={dimY - tick} />
+          <rect className="dim-gap" x={(bounds.minX + bounds.maxX) / 2 - unit * 2} y={dimY - unit * 0.5} width={unit * 4} height={unit} />
+          <text className="dim-label" x={(bounds.minX + bounds.maxX) / 2} y={dimY + unit * 0.3} fontSize={unit * 0.78}>
+            {planW.toFixed(2)} m
+          </text>
+
+          <line className="dim" x1={dimX} y1={bounds.minY} x2={dimX} y2={bounds.maxY} />
+          <line className="dim" x1={dimX - tick * 1.6} y1={bounds.minY} x2={dimX + tick * 1.6} y2={bounds.minY} />
+          <line className="dim" x1={dimX - tick * 1.6} y1={bounds.maxY} x2={dimX + tick * 1.6} y2={bounds.maxY} />
+          <line className="dim" x1={dimX - tick} y1={bounds.minY + tick} x2={dimX + tick} y2={bounds.minY - tick} />
+          <line className="dim" x1={dimX - tick} y1={bounds.maxY + tick} x2={dimX + tick} y2={bounds.maxY - tick} />
+          <rect className="dim-gap" x={dimX - unit * 0.5} y={(bounds.minY + bounds.maxY) / 2 - unit * 2} width={unit} height={unit * 4} />
+          <text
+            className="dim-label"
+            x={dimX}
+            y={(bounds.minY + bounds.maxY) / 2 + unit * 0.3}
+            fontSize={unit * 0.78}
+            transform={`rotate(-90 ${dimX} ${(bounds.minY + bounds.maxY) / 2})`}
+          >
+            {planH.toFixed(2)} m
+          </text>
+        </g>
+
+        {/* Scale bar, drawn in plan metres so it stays true at every zoom level. */}
+        <g>
+          <rect className="scalebar-fill" x={bounds.minX} y={scaleY} width={scaleLen / 2} height={unit * 0.35} />
+          <rect className="scalebar-box" x={bounds.minX} y={scaleY} width={scaleLen} height={unit * 0.35} />
+          <text className="dim-label" x={bounds.minX} y={scaleY + unit * 1.3} fontSize={unit * 0.72}>
+            0
+          </text>
+          <text className="dim-label" x={bounds.minX + scaleLen / 2} y={scaleY + unit * 1.3} fontSize={unit * 0.72}>
+            {formatNumber(scaleLen / 2)}
+          </text>
+          <text className="dim-label" x={bounds.minX + scaleLen} y={scaleY + unit * 1.3} fontSize={unit * 0.72}>
+            {formatNumber(scaleLen)} m
+          </text>
+        </g>
 
         {layers.findings && markers.hasBuilding && (
-          <text className="plan-label sub" x={bounds.minX} y={bounds.minY - unit * 2.6} fontSize={unit * 0.85} textAnchor="start" style={{ textAnchor: 'start' }}>
+          <text
+            className="plan-label sub"
+            x={bounds.minX + r + gap * (markers.placed.filter((m) => m.y < bounds.minY).length - 0.4)}
+            y={bounds.minY - unit * 1.1}
+            fontSize={unit * 0.8}
+            style={{ textAnchor: 'start' }}
+          >
             Whole building
           </text>
         )}
@@ -336,7 +521,7 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
       <div className="sheet-title">
         <h1>{plan.name}</h1>
         <p>
-          {plan.rooms.length} rooms, {plan.rooms.reduce((s, r) => s + r.occupancy, 0)} people, {plan.exits.length}{' '}
+          {plan.rooms.length} rooms, {plan.rooms.reduce((s, x) => s + x.occupancy, 0)} people, {plan.exits.length}{' '}
           {plan.exits.length === 1 ? 'exit' : 'exits'}
         </p>
         {undrawn.length > 0 && (
@@ -369,11 +554,7 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
           ] as const
         ).map(([key, label]) => (
           <label key={key}>
-            <input
-              type="checkbox"
-              checked={layers[key]}
-              onChange={(e) => setLayers((l) => ({ ...l, [key]: e.target.checked }))}
-            />
+            <input type="checkbox" checked={layers[key]} onChange={(e) => setLayers((l) => ({ ...l, [key]: e.target.checked }))} />
             {label}
           </label>
         ))}

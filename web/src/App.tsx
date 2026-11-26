@@ -17,7 +17,7 @@ function Brand() {
       <svg viewBox="0 0 32 32" aria-hidden="true">
         <path d="M5 5h22v22H5z" fill="none" stroke="currentColor" strokeWidth="2.4" />
         <path d="M16 5v9h11" fill="none" stroke="currentColor" strokeWidth="2.4" />
-        <path d="M5 19h6" fill="none" stroke="var(--exit)" strokeWidth="3.4" />
+        <path d="M5 19h6" fill="none" stroke="var(--action)" strokeWidth="3.4" />
       </svg>
       AgentArchitect
     </div>
@@ -149,6 +149,13 @@ export default function App() {
 
   return (
     <div className="app">
+      <svg className="grain" aria-hidden="true">
+        <filter id="paper-grain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves={3} stitchTiles="stitch" />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#paper-grain)" />
+      </svg>
       <header className="topbar">
         <Brand />
         <label className="plan-picker">
