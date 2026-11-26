@@ -346,30 +346,76 @@ textarea {
   cursor: grabbing;
 }
 
-.sheet-title {
+.undrawn {
   position: absolute;
-  top: 16px;
-  left: 20px;
+  top: 72px;
+  left: 24px;
+  max-width: 60%;
+  margin: 0;
+  color: var(--major);
+  font-size: 13px;
   pointer-events: none;
 }
 
-.sheet-title h1 {
+/* Title block, bottom right of the sheet, as on a drawing. */
+.title-block {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(380px, calc(100% - 44px));
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+}
+
+.tb-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 5px 9px 6px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.tb-cell + .tb-cell:not(:nth-child(5)) {
+  border-left: 1px solid var(--line-strong);
+}
+
+.tb-project {
+  grid-column: 1 / -1;
+  border-top: 0;
+}
+
+.tb-label {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.tb-value {
   margin: 0;
-  font-size: 22px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: var(--ink);
 }
 
-.sheet-title p {
-  margin: 2px 0 0;
-  color: var(--ink-2);
-  font-size: 14px;
+.tb-project .tb-value {
+  font-size: 20px;
 }
 
-.sheet-title p.undrawn {
-  margin-top: 6px;
-  color: var(--major);
+.tb-sub {
   font-size: 13px;
+  color: var(--ink-2);
+}
+
+.tb-fail {
+  color: var(--critical);
 }
 
 .sheet-tools {
@@ -388,8 +434,10 @@ textarea {
 
 .layers {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
+  left: 22px;
+  top: 22px;
+  max-width: calc(100% - 170px);
+  flex-wrap: wrap;
   display: flex;
   gap: 14px;
   padding: 8px 12px;
@@ -411,17 +459,10 @@ textarea {
 }
 
 .legend {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
   display: flex;
-  gap: 14px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--panel);
-  font-size: 13px;
-  color: var(--ink-2);
+  gap: 12px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
 }
 
 .legend span {
@@ -1154,10 +1195,27 @@ details.rules ul {
 }
 
 @media (max-width: 1024px) {
+  /* Stacked layout: a plain vertical flow, so no section is squeezed. */
   .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 55vh auto;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
+  }
+  .workspace > * {
+    flex: none;
+  }
+  /* The title block moves under the drawing instead of covering it. */
+  .sheet {
+    display: flex;
+    flex-direction: column;
+  }
+  .sheet svg.plan {
+    height: 55vh;
+  }
+  .title-block {
+    position: static;
+    width: auto;
+    margin: 0 12px 14px;
   }
   .rail {
     flex-direction: row;
@@ -1214,17 +1272,13 @@ details.rules ul {
   .topbar .spacer {
     display: none;
   }
-  .sheet-title {
-    right: 132px;
-  }
-  .sheet-title h1 {
-    font-size: 18px;
+  .undrawn {
+    max-width: calc(100% - 150px);
   }
   .layers {
     left: 8px;
-    right: 8px;
-    bottom: 8px;
-    flex-wrap: wrap;
+    top: 8px;
+    max-width: calc(100% - 130px);
     gap: 6px 12px;
   }
   .legend {

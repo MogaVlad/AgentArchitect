@@ -75,6 +75,12 @@ def test_run_streams_status_then_tool_grounded_findings():
     assert {"V001", "S001"} <= ids
     severities = [v["severity"] for v in result["violations"]]
     assert severities == sorted(severities, key=["critical", "major", "minor", "info"].index)
+    # The title block's status comes from the metrics tool, counted over these exact findings.
+    m = result["metrics"]
+    assert m["critical_count"] == severities.count("critical")
+    assert m["major_count"] == severities.count("major")
+    assert m["pass_fail"] == ("FAIL" if m["critical_count"] or m["major_count"] else "PASS")
+    assert result["finished_at"].endswith("+00:00")
 
 
 def test_followup_uses_session_and_reports_turns_left():

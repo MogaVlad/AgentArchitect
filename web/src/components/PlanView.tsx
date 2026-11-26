@@ -1,7 +1,19 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { centroid, doorAngle, locationPoint, locationSpaces, planBounds, severityOf, toPath, worstSeverity } from '../plan'
-import type { FloorPlan, Violation } from '../types'
+import {
+  centroid,
+  doorAngle,
+  floorLabel,
+  locationPoint,
+  locationSpaces,
+  planBounds,
+  screenScale,
+  severityOf,
+  sheetDate,
+  toPath,
+  worstSeverity,
+} from '../plan'
+import type { CheckedBy, FloorPlan, Violation } from '../types'
 import { formatNumber, ruleName } from '../wording'
 import { SeverityIcon, shapePath } from './SeverityShape'
 
@@ -9,6 +21,7 @@ interface Props {
   plan: FloorPlan
   distances: Record<string, number | null>
   violations: Violation[]
+  checked: CheckedBy | null
   selectedId: string | null
   selectedSpace: string | null
   onSelectFinding: (id: string) => void
@@ -36,9 +49,27 @@ function niceLength(max: number): number {
   return best
 }
 
-export default function PlanView({ plan, distances, violations, selectedId, selectedSpace, onSelectFinding, onSelectSpace }: Props) {
+export default function PlanView({
+  plan,
+  distances,
+  violations,
+  checked,
+  selectedId,
+  selectedSpace,
+  onSelectFinding,
+  onSelectSpace,
+}: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+  // Size of the drawing on screen, for the live scale in the title block.
+  const [box, setBox] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const ro = new ResizeObserver(([entry]) => setBox({ w: entry.contentRect.width, h: entry.contentRect.height }))
+    ro.observe(svg)
+    return () => ro.disconnect()
+  }, [])
   const [layers, setLayers] = useState({ labels: true, occupancy: true, distances: true, findings: true })
   const [hover, setHover] = useState<Hover>(null)
   const [dragging, setDragging] = useState(false)
@@ -224,6 +255,7 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
     if (sid) onSelectSpace(sid)
   }
 
+  const pxPerMetre = box.w > 0 ? Math.min(box.w / view.w, box.h / view.h) : 0
   const selected = violations.find((v) => v.id === selectedId)
   const selectedSpaces = selected ? locationSpaces(plan, selected.location) : selectedSpace ? [selectedSpace] : []
   const hoveredSpace = hover?.kind === 'space' ? spaces.find((s) => s.id === hover.id) : undefined
@@ -518,18 +550,62 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
           })}
       </svg>
 
-      <div className="sheet-title">
-        <h1>{plan.name}</h1>
-        <p>
-          {plan.rooms.length} rooms, {plan.rooms.reduce((s, x) => s + x.occupancy, 0)} people, {plan.exits.length}{' '}
-          {plan.exits.length === 1 ? 'exit' : 'exits'}
+      {undrawn.length > 0 && (
+        <p className="undrawn">
+          Not drawn, no outline in the plan data: {undrawn.map((s) => `${s.name} (${s.id})`).join(', ')}
         </p>
-        {undrawn.length > 0 && (
-          <p className="undrawn">
-            Not drawn, no outline in the plan data: {undrawn.map((s) => `${s.name} (${s.id})`).join(', ')}
-          </p>
-        )}
-      </div>
+      )}
+
+      {/* Title block. Every cell comes from the plan, the current zoom, or the run whose findings are shown. */}
+      <section className="title-block" aria-label="Title block">
+        <div className="tb-cell tb-project">
+          <span className="tb-label">Project</span>
+          <h1 className="tb-value">{plan.name}</h1>
+          <span className="tb-sub">
+            {plan.rooms.length} rooms, {plan.rooms.reduce((s, x) => s + x.occupancy, 0)} people, {plan.exits.length}{' '}
+            {plan.exits.length === 1 ? 'exit' : 'exits'}
+          </span>
+        </div>
+        <div className="tb-cell">
+          <span className="tb-label">Floor</span>
+          <span className="tb-value">{floorLabel(plan.floor)}</span>
+        </div>
+        <div className="tb-cell">
+          <span className="tb-label">Scale on screen</span>
+          <span className="tb-value">{pxPerMetre > 0 ? `1 : ${screenScale(pxPerMetre)}` : '–'}</span>
+        </div>
+        <div className="tb-cell">
+          <span className="tb-label">Checked on</span>
+          <span className="tb-value">{checked ? sheetDate(checked.finishedAt) : 'Not checked yet'}</span>
+        </div>
+        <div className="tb-cell">
+          <span className="tb-label">Checked by</span>
+          <span className="tb-value">{checked ? checked.agentName : 'Not checked yet'}</span>
+        </div>
+        <div className="tb-cell">
+          <span className="tb-label">Findings</span>
+          <span className="tb-value">
+            {!checked?.metrics
+              ? '–'
+              : checked.metrics.total_violations === 0
+                ? 'None'
+                : [
+                    checked.metrics.critical_count && `${checked.metrics.critical_count} critical`,
+                    checked.metrics.major_count && `${checked.metrics.major_count} major`,
+                    checked.metrics.minor_count && `${checked.metrics.minor_count} minor`,
+                    checked.metrics.info_count && `${checked.metrics.info_count} info`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+          </span>
+        </div>
+        <div className="tb-cell">
+          <span className="tb-label">Status</span>
+          <span className={`tb-value${checked?.metrics?.pass_fail === 'FAIL' ? ' tb-fail' : ''}`}>
+            {checked?.metrics ? `${checked.metrics.pass_fail}, ${formatNumber(checked.metrics.compliance_score)}/100` : '–'}
+          </span>
+        </div>
+      </section>
 
       <div className="sheet-tools">
         <button className="icon-button" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom in" title="Zoom in">
@@ -558,21 +634,20 @@ export default function PlanView({ plan, distances, violations, selectedId, sele
             {label}
           </label>
         ))}
+        {violations.length > 0 && layers.findings && (
+          <span className="legend" aria-hidden="true">
+            <span>
+              <SeverityIcon severity="critical" /> Critical
+            </span>
+            <span>
+              <SeverityIcon severity="major" /> Major
+            </span>
+            <span>
+              <SeverityIcon severity="minor" /> Minor
+            </span>
+          </span>
+        )}
       </fieldset>
-
-      {violations.length > 0 && layers.findings && (
-        <div className="legend" aria-hidden="true">
-          <span>
-            <SeverityIcon severity="critical" /> Critical
-          </span>
-          <span>
-            <SeverityIcon severity="major" /> Major
-          </span>
-          <span>
-            <SeverityIcon severity="minor" /> Minor
-          </span>
-        </div>
-      )}
 
       {hover && (
         <div className="tooltip" style={{ left: hover.px + 14, top: hover.py + 14 }}>
