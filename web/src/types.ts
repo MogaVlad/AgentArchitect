@@ -123,6 +123,8 @@ export interface RunResult {
   session_id: string | null
   /** True when the model couldn't be reached and a saved demo answer was used. */
   cached?: boolean
+  /** Who wrote the answer: the model, a saved demo answer, or the app from the tool results. */
+  answer_source?: 'model' | 'saved' | 'tools'
   /** Why the model failed, in plain words (never the raw error). */
   model_issue?: ModelIssue | null
   /** Parser runs only: the plan read from the drawing, how it was read, or why none could be used. */
@@ -160,7 +162,7 @@ export interface ChatMessage {
 }
 
 export interface RunState {
-  status: 'running' | 'done' | 'error'
+  status: 'running' | 'done' | 'error' | 'stopped'
   trace: string[]
   startedAt: number
   finishedAt?: number

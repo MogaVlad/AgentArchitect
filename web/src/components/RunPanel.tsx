@@ -1,4 +1,4 @@
-import { Check, CircleCheck, Info, Loader, Play, RotateCcw, Send, X } from 'lucide-react'
+import { Check, CircleCheck, Info, Loader, Play, RotateCcw, Send, X, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SEVERITY_ORDER, locationSpaces, severityOf } from '../plan'
 import type { Agent, FloorPlan, ModelIssue, RunState, Violation } from '../types'
@@ -43,6 +43,7 @@ interface Props {
   onSend: (text: string) => void
   /** Only for agents the user created. */
   onDelete?: () => Promise<void>
+  onStop: () => void
   onSelectFinding: (id: string) => void
   onClearSpaceFilter: () => void
 }
@@ -50,15 +51,27 @@ interface Props {
 type Tab = 'findings' | 'report' | 'ask'
 
 /** Says plainly that the written answer is a saved demo answer, why, what is still live, and how to fix it. */
-function DemoNotice({ issue, place }: { issue: ModelIssue | null | undefined; place: 'findings' | 'report' }) {
+function DemoNotice({
+  issue,
+  place,
+  source,
+}: {
+  issue: ModelIssue | null | undefined
+  place: 'findings' | 'report'
+  source: 'saved' | 'tools'
+}) {
+  const text =
+    source === 'tools'
+      ? 'There is no saved answer for this plan, so the report was written by the app from the tool results alone. The findings and the report are current and measured, but there is no analysis by the model this time, and no follow-up questions.'
+      : place === 'findings'
+        ? 'The findings below were measured just now by the tools and are current. The written report is a saved answer recorded for this demo plan, not a new analysis.'
+        : 'The report below is a saved answer recorded for this demo plan, not a new analysis. The findings were measured just now by the tools and are current.'
   return (
     <div className="demo-notice" role="note">
-      <strong>Saved demo answer: the model wasn't used</strong>
+      <strong>{source === 'tools' ? "Report from the tools: the model wasn't used" : "Saved demo answer: the model wasn't used"}</strong>
       <p>
         {issue ? `${issue.title}. ${issue.detail} ` : ''}
-        {place === 'findings'
-          ? 'The findings below were measured just now by the tools and are current. The written report is a saved answer recorded for this demo plan, not a new analysis.'
-          : 'The report below is a saved answer recorded for this demo plan, not a new analysis. The findings were measured just now by the tools and are current.'}
+        {text}
       </p>
       {issue && <p className="fix">To get a live answer: {issue.fix}</p>}
     </div>
@@ -104,13 +117,18 @@ function Trace({ run }: { run: RunState }) {
   const tools = run.trace.filter((s) => s.startsWith('Running tool:')).length
   const usedModel = run.trace.some((s) => s.startsWith('Calling LLM'))
   const cached = run.trace.some((s) => s.startsWith('Loaded cached'))
+  const toolsOnly = run.result?.answer_source === 'tools'
   return (
     <details className="trace">
       <summary>
         <Check size={15} />
-        {run.status === 'error'
+        {run.status === 'stopped'
+          ? `You stopped it after ${seconds} s`
+          : run.status === 'error'
           ? `Stopped after ${seconds} s`
-          : `Ran ${tools} ${tools === 1 ? 'tool' : 'tools'}${usedModel ? ' and the model' : ''} in ${seconds} s`}
+          : toolsOnly
+            ? `Ran ${tools} ${tools === 1 ? 'tool' : 'tools'} in ${seconds} s; the model wasn't reached`
+            : `Ran ${tools} ${tools === 1 ? 'tool' : 'tools'}${usedModel ? ' and the model' : ''} in ${seconds} s`}
         {cached && ', using a saved answer'}
       </summary>
       {list}
@@ -282,16 +300,25 @@ export default function RunPanel(props: Props) {
 
         {source && <div className="source-row">{source.picker}</div>}
 
-        <button className="button primary" onClick={props.onRun} disabled={running || blocked || (!!source && !source.name)}>
-          {running ? <Loader size={17} className="spin" /> : run ? <RotateCcw size={17} /> : <Play size={17} />}
-          {running
-            ? 'Running…'
-            : source
+        {running ? (
+          <div className="run-row">
+            <button className="button primary" disabled>
+              <Loader size={17} className="spin" /> Running…
+            </button>
+            <button className="button" onClick={props.onStop}>
+              <Square size={14} /> Stop
+            </button>
+          </div>
+        ) : (
+        <button className="button primary" onClick={props.onRun} disabled={blocked || (!!source && !source.name)}>
+          {run ? <RotateCcw size={17} /> : <Play size={17} />}
+          {source
               ? source.name
                 ? `${run ? 'Parse again' : 'Parse'} ${source.name}`
                 : 'Add a drawing to parse'
               : `${run ? 'Run again on' : 'Run on'} ${shortPlan(props.planName)}`}
         </button>
+        )}
       </div>
 
       <div className="panel-body">
@@ -322,6 +349,12 @@ export default function RunPanel(props: Props) {
         )}
 
         {run && <Trace run={run} />}
+
+        {run?.status === 'stopped' && (
+          <p className="stopped-note" role="status">
+            You stopped this run. Nothing from it is shown. Run the agent again when you're ready.
+          </p>
+        )}
 
         {run?.status === 'error' && (
           <div className="error-box" role="alert">
@@ -401,7 +434,9 @@ export default function RunPanel(props: Props) {
 
             {tab === 'findings' && hasFindings && (
               <div role="tabpanel">
-                {result.cached && <DemoNotice issue={result.model_issue} place="findings" />}
+                {(result.cached || result.answer_source === 'tools') && (
+                  <DemoNotice issue={result.model_issue} place="findings" source={result.cached ? 'saved' : 'tools'} />
+                )}
                 {violations.length === 0 ? (
                   <div className="empty">
                     <h3>No findings</h3>
@@ -447,7 +482,9 @@ export default function RunPanel(props: Props) {
 
             {tab === 'report' && (
               <div role="tabpanel">
-                {result.cached && <DemoNotice issue={result.model_issue} place="report" />}
+                {(result.cached || result.answer_source === 'tools') && (
+                  <DemoNotice issue={result.model_issue} place="report" source={result.cached ? 'saved' : 'tools'} />
+                )}
                 <Markdown text={result.response} />
               </div>
             )}

@@ -76,6 +76,14 @@ export const severityLabel: Record<string, string> = {
 export function traceStep(status: string): string {
   const tool = status.match(/^Running tool: (\w+)/)
   if (tool) return `Ran ${toolName(tool[1])}`
+  const wait = status.match(/^Waiting for API\.\.\. retrying in (\d+)s/)
+  if (wait) return `The model is busy; trying again in ${wait[1]} s`
+  const again = status.match(/^Retrying API request \((\d+)\/(\d+)\)/)
+  if (again) return `Asked the model again (attempt ${again[1]} of ${again[2]})`
+  const backup = status.match(/^Trying the backup model (.+?)\.\.\.$/)
+  if (backup) return `Trying the backup model ${backup[1]}`
+  if (/^LLM (unavailable|timed out)/.test(status)) return "The model didn't answer; looking for a saved answer"
+  if (/no cached fallback available/.test(status)) return 'No saved answer for this plan'
   const map: Record<string, string> = {
     'Running tools...': 'Started tools',
     'Assembling prompt...': 'Combined tool results with the agent brief',

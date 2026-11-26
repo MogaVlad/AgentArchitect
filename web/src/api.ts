@@ -70,11 +70,13 @@ export async function runAgent(
   target: RunTarget,
   violations: Violation[] | null,
   onStatus: (message: string) => void,
+  signal?: AbortSignal,
 ): Promise<RunResult> {
   const res = await fetch(`/api/agents/${agentId}/run`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...target, violations }),
+    signal,
   })
   if (!res.ok || !res.body) await json(res)
 
