@@ -1,10 +1,15 @@
+import { BookOpen, Columns2 } from 'lucide-react'
 import type { Agent, RunState } from '../types'
+
+export type LearnView = 'legacy' | 'compare'
 
 interface Props {
   agents: Agent[]
   selectedId: string | null
   runs: Record<string, RunState | undefined>
+  learnView: LearnView | null
   onSelect: (id: string) => void
+  onLearn: (view: LearnView) => void
 }
 
 function AgentButton({ agent, step, done, current, onSelect }: {
@@ -30,7 +35,7 @@ function AgentButton({ agent, step, done, current, onSelect }: {
   )
 }
 
-export default function AgentRail({ agents, selectedId, runs, onSelect }: Props) {
+export default function AgentRail({ agents, selectedId, runs, learnView, onSelect, onLearn }: Props) {
   const pipeline = agents.filter((a) => a.pipeline_step !== null)
   const custom = agents.filter((a) => a.pipeline_step === null)
   const isDone = (id: string) => runs[id]?.status === 'done'
@@ -47,7 +52,7 @@ export default function AgentRail({ agents, selectedId, runs, onSelect }: Props)
                 agent={a}
                 step={String(a.pipeline_step)}
                 done={isDone(a.id)}
-                current={a.id === selectedId}
+                current={!learnView && a.id === selectedId}
                 onSelect={() => onSelect(a.id)}
               />
             </li>
@@ -63,12 +68,22 @@ export default function AgentRail({ agents, selectedId, runs, onSelect }: Props)
               agent={a}
               step={a.name.charAt(0)}
               done={isDone(a.id)}
-              current={a.id === selectedId}
+              current={!learnView && a.id === selectedId}
               onSelect={() => onSelect(a.id)}
             />
           ))}
         </div>
       )}
+      <div className="group learn">
+        <h2>Learn the difference</h2>
+        <p>See what agents add over a plain prompt.</p>
+        <button className="learn-item" aria-current={learnView === 'legacy'} onClick={() => onLearn('legacy')}>
+          <BookOpen size={16} aria-hidden="true" /> Plain prompting
+        </button>
+        <button className="learn-item" aria-current={learnView === 'compare'} onClick={() => onLearn('compare')}>
+          <Columns2 size={16} aria-hidden="true" /> Prompt or agent
+        </button>
+      </div>
     </nav>
   )
 }

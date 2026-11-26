@@ -1,7 +1,9 @@
 import { Moon, Sun } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from './api'
-import AgentRail from './components/AgentRail'
+import AgentRail, { type LearnView } from './components/AgentRail'
+import CompareView from './components/CompareView'
+import LegacyView from './components/LegacyView'
 import PlanPicker from './components/PlanPicker'
 import SourcePicker from './components/SourcePicker'
 import PlanView from './components/PlanView'
@@ -41,6 +43,7 @@ export default function App() {
   const [sources, setSources] = useState<Source[]>([])
   const [sourceId, setSourceId] = useState<string | null>(() => localStorage.getItem('aa-source'))
   const [preview, setPreview] = useState<PlanDetail | null>(null)
+  const [learnView, setLearnView] = useState<LearnView | null>(null)
   const [selectedFinding, setSelectedFinding] = useState<string | null>(null)
   const [spaceFilter, setSpaceFilter] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -247,6 +250,7 @@ export default function App() {
   }
 
   const selectAgent = (id: string) => {
+    setLearnView(null)
     setAgentId(id)
     setSelectedFinding(null)
     setSpaceFilter(null)
@@ -303,8 +307,15 @@ export default function App() {
           agents={agents}
           selectedId={agent?.id ?? null}
           runs={Object.fromEntries(agents.map((a) => [a.id, runs[key(a.id)]]))}
+          learnView={learnView}
           onSelect={selectAgent}
+          onLearn={setLearnView}
         />
+
+        {learnView === 'legacy' && <LegacyView plan={planDetail?.plan ?? null} />}
+        {learnView === 'compare' && <CompareView onOpenAgent={selectAgent} />}
+        {!learnView && (
+          <>
 
         {showingPreview && preview ? (
           <PlanView
@@ -388,6 +399,8 @@ export default function App() {
           />
         ) : (
           <section className="panel" aria-busy="true" />
+        )}
+          </>
         )}
       </main>
     </div>

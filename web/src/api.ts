@@ -1,4 +1,4 @@
-import type { Agent, FloorPlan, PlanDetail, PlanList, PlanSummary, RunResult, Source, Violation } from './types'
+import type { Agent, Comparison, FloorPlan, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, Violation } from './types'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -106,3 +106,19 @@ export const sendMessage = (sessionId: string, message: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
   }).then((r) => json<{ reply: string; turns_left: number }>(r))
+
+// ── Learning: plain prompting and the comparison with agents ──
+
+export const getTemplates = () => fetch('/api/templates').then((r) => json<Template[]>(r))
+
+export const getTemplate = (name: string) =>
+  fetch(`/api/templates/${name}`).then((r) => json<Template & { text: string }>(r))
+
+export const runTemplate = (name: string, data: string) =>
+  fetch(`/api/templates/${name}/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  }).then((r) => json<{ response: string; failed: boolean }>(r))
+
+export const getComparisons = () => fetch('/api/comparisons').then((r) => json<Comparison[]>(r))

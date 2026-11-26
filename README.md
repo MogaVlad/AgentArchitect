@@ -97,21 +97,21 @@ venv\Scripts\python main.py
    - **Add floor plan…** in the same menu adds a floor plan JSON file from anywhere on your computer. The app keeps its own copy in `user_plans/`.
    - Remove plans you don't need from the menu. A plan you added is deleted as a copy only; your original file is never touched. Examples are hidden rather than deleted, and **Show hidden examples** brings them back.
 2. **Choose an agent** in the left column. The built-in agents form a pipeline:
-   1. **Floor Plan Parser** turns a DXF, image or JSON file into the structured plan the other agents use.
+   1. **Floor Plan Parser** turns a drawing into the structured plan the other agents use. Pick the drawing from its own **Drawing** menu, where **Add drawing…** takes a DXF, PDF, image (PNG, JPG, BMP, TIFF, GIF) or JSON file. A DXF is read exactly; PDFs and images are read by the vision model. The result is previewed on the sheet, and **Save as floor plan** adds it to the Floor plan menu.
    2. **Egress Validator** checks the plan against P118 and lists every violation with its location, measured value, limit and article.
    3. **Evacuation Diagnoser** explains the violations in plain language and ranks them by real-world risk.
    4. **Exit Placement Advisor** proposes fixes, ranked by impact against effort, and offers alternatives when you push back.
-3. **Run it.** You see each tool step as it runs. Findings appear on the plan as markers: octagon for critical, triangle for major, circle for minor. Rooms are tinted by their worst finding.
-4. **Explore the result.** Click a finding to highlight its room, or click a room to list only its findings. The **Report** tab shows the agent's written answer.
+3. **Run it.** You see each tool step as it runs. Findings appear on the plan as markers: octagon for critical, triangle for major, circle for minor. Rooms with findings are hatched by their worst one. The title block in the corner records which agent checked the plan, when, and the result.
+4. **Explore the result.** Select a finding, in the list or on the plan, to circle it with a revision cloud (red for critical, orange for warnings) and a note with its measured value and limit. Click a room to list only its findings. The **Report** tab shows the agent's written answer, and **View definition** shows exactly how the agent is set up.
 5. **Ask follow-up questions** in the **Follow-up** tab. The agent keeps the plan, the tool measurements and its report in mind, for up to 10 follow-ups.
 
 Diagnoser and Advisor reuse the findings from your latest Egress Validator run on the same plan. If you haven't run the validator yet, they offer to run it first.
 
-For now, some things are only in the desktop app:
-- importing your own DXF or image files (in the web UI, the Floor Plan Parser reads the selected example plan)
-- legacy prompting
-- the side-by-side comparison
-- the agent builder
+**Learn the difference**, at the bottom of the left column, shows what agents add over plain prompting:
+- **Plain prompting**: pick a prompt template, paste data (or the current floor plan) and get raw text back, with no tools and no follow-up.
+- **Prompt or agent**: each job as a prompt template next to its agent definition, with notes on what changes.
+
+The agent builder is still only in the desktop app for now.
 
 ---
 

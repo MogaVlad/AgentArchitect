@@ -407,6 +407,80 @@ def retry_message(session_id: str):
     return {"reply": reply, "turns_left": max(0, conv.MAX_TURNS - conv.turn_count)}
 
 
+# ── Learning: plain prompt templates and how they compare to agents ─
+
+PROMPTS_DIR = os.path.join(ROOT, config.PROMPTS_DIR)
+COMPARISONS_FILE = os.path.join(ROOT, "data", "comparisons.json")
+
+
+def _template_path(name: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_\-]+", name):
+        raise HTTPException(400, "Invalid template name")
+    path = os.path.join(PROMPTS_DIR, f"{name}.md")
+    if not os.path.isfile(path):
+        raise HTTPException(404, f"No prompt template '{name}'")
+    return path
+
+
+def _template_title(text: str, fallback: str) -> str:
+    first = text.strip().splitlines()[0] if text.strip() else ""
+    title = first.lstrip("#").strip()
+    return title.split(" — ")[0].strip() or fallback
+
+
+@app.get("/api/templates")
+def list_templates():
+    out = []
+    for fname in sorted(os.listdir(PROMPTS_DIR)):
+        if fname.endswith(".md"):
+            name = fname[:-3]
+            with open(os.path.join(PROMPTS_DIR, fname), "r", encoding="utf-8") as f:
+                text = f.read()
+            out.append({"name": name, "title": _template_title(text, name)})
+    return out
+
+
+@app.get("/api/templates/{name}")
+def get_template(name: str):
+    with open(_template_path(name), "r", encoding="utf-8") as f:
+        text = f.read()
+    return {"name": name, "title": _template_title(text, name), "text": text}
+
+
+class TemplateRunRequest(BaseModel):
+    data: str
+
+
+@app.post("/api/templates/{name}/run")
+def run_template(name: str, req: TemplateRunRequest):
+    """Legacy prompting: fill the template with pasted data and send it once. No tools, no follow-up."""
+    if not req.data.strip():
+        raise HTTPException(400, "Paste some data for the template first.")
+    response = runner().client.send_with_template(_template_path(name), req.data)
+    return {"response": response, "failed": response.startswith("[Error")}
+
+
+@app.get("/api/comparisons")
+def list_comparisons():
+    """Each built-in agent next to the plain prompt template that does the same job."""
+    with open(COMPARISONS_FILE, "r", encoding="utf-8") as f:
+        pairs = json.load(f)
+    agents = {a["id"]: a for a in _load_agents()}
+    out = []
+    for pair in pairs:
+        agent = agents.get(pair["agent_id"])
+        if not agent:
+            continue
+        with open(_template_path(pair["template"]), "r", encoding="utf-8") as f:
+            template_text = f.read()
+        out.append({
+            "agent": agent,
+            "template": {"name": pair["template"], "text": template_text},
+            "changes": pair["changes"],
+        })
+    return out
+
+
 # ── Built UI ────────────────────────────────────────────────────────
 
 if os.path.isdir(WEB_DIST):
@@ -414,7 +488,12 @@ if os.path.isdir(WEB_DIST):
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        candidate = os.path.join(WEB_DIST, path)
-        if path and os.path.isfile(candidate):
+        # Unknown API paths are errors, not the UI page.
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        dist = os.path.realpath(WEB_DIST)
+        candidate = os.path.realpath(os.path.join(dist, path))
+        # Only files inside the built UI are served (no "../" escapes).
+        if path and candidate.startswith(dist + os.sep) and os.path.isfile(candidate):
             return FileResponse(candidate)
-        return FileResponse(os.path.join(WEB_DIST, "index.html"))
+        return FileResponse(os.path.join(dist, "index.html"))
