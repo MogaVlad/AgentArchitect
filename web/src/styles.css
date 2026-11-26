@@ -1822,3 +1822,144 @@ details.rules ul {
     padding-right: 16px;
   }
 }
+
+/* ── Agent builder ── */
+.builder-form {
+  max-width: 900px;
+}
+
+.builder-form fieldset {
+  margin: 0 0 22px;
+  padding: 0 0 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.builder-form legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.builder-form input:not([type='checkbox']),
+.builder-form select,
+.builder-form textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--panel-raised);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.builder-form textarea {
+  font-family: 'Barlow', sans-serif;
+  resize: vertical;
+}
+
+.builder-form .field small,
+.fieldset-hint {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fieldset-hint {
+  margin: -4px 0 10px;
+}
+
+.builder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) 110px minmax(0, 2fr) auto 36px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.builder-row.outputs {
+  grid-template-columns: minmax(0, 1.1fr) 110px minmax(0, 2fr) 36px;
+}
+
+.builder-row.single {
+  grid-template-columns: minmax(0, 1fr) 36px;
+}
+
+.builder-row .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.builder-form input[type='checkbox'] {
+  accent-color: var(--action);
+}
+
+.quiet-link.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.tool-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+}
+
+.tool-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tool-option input {
+  margin-top: 4px;
+}
+
+.tool-option b {
+  display: block;
+  color: var(--ink);
+}
+
+.tool-option span span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.builder-actions {
+  justify-content: flex-end;
+}
+
+.agent-confirm {
+  width: 100%;
+  margin: 0 0 14px;
+}
+
+.rail .new-agent {
+  margin-top: 6px;
+  border: 1px dashed var(--line-strong);
+}
+
+@media (max-width: 760px) {
+  .builder-row,
+  .builder-row.outputs {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+  .builder-row > select,
+  .builder-row > input:nth-child(3),
+  .builder-row .check {
+    grid-column: 1 / 2;
+  }
+  .tool-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

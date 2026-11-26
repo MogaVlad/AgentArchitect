@@ -1,4 +1,4 @@
-import { BookOpen, Columns2 } from 'lucide-react'
+import { BookOpen, Columns2, Plus } from 'lucide-react'
 import type { Agent, RunState } from '../types'
 
 export type LearnView = 'legacy' | 'compare'
@@ -8,8 +8,10 @@ interface Props {
   selectedId: string | null
   runs: Record<string, RunState | undefined>
   learnView: LearnView | null
+  building: boolean
   onSelect: (id: string) => void
   onLearn: (view: LearnView) => void
+  onNewAgent: () => void
 }
 
 function AgentButton({ agent, step, done, current, onSelect }: {
@@ -35,7 +37,7 @@ function AgentButton({ agent, step, done, current, onSelect }: {
   )
 }
 
-export default function AgentRail({ agents, selectedId, runs, learnView, onSelect, onLearn }: Props) {
+export default function AgentRail({ agents, selectedId, runs, learnView, building, onSelect, onLearn, onNewAgent }: Props) {
   const pipeline = agents.filter((a) => a.pipeline_step !== null)
   const custom = agents.filter((a) => a.pipeline_step === null)
   const isDone = (id: string) => runs[id]?.status === 'done'
@@ -52,28 +54,30 @@ export default function AgentRail({ agents, selectedId, runs, learnView, onSelec
                 agent={a}
                 step={String(a.pipeline_step)}
                 done={isDone(a.id)}
-                current={!learnView && a.id === selectedId}
+                current={!learnView && !building && a.id === selectedId}
                 onSelect={() => onSelect(a.id)}
               />
             </li>
           ))}
         </ol>
       </div>
-      {custom.length > 0 && (
-        <div className="group">
-          <h2>Your agents</h2>
-          {custom.map((a) => (
-            <AgentButton
-              key={a.id}
-              agent={a}
-              step={a.name.charAt(0)}
-              done={isDone(a.id)}
-              current={!learnView && a.id === selectedId}
-              onSelect={() => onSelect(a.id)}
-            />
-          ))}
-        </div>
-      )}
+      <div className="group">
+        <h2>Your agents</h2>
+        {custom.length === 0 && <p>Package a check you repeat into an agent of your own.</p>}
+        {custom.map((a) => (
+          <AgentButton
+            key={a.id}
+            agent={a}
+            step={a.name.charAt(0)}
+            done={isDone(a.id)}
+            current={!learnView && !building && a.id === selectedId}
+            onSelect={() => onSelect(a.id)}
+          />
+        ))}
+        <button className="learn-item new-agent" aria-current={building} onClick={onNewAgent}>
+          <Plus size={16} aria-hidden="true" /> New agent
+        </button>
+      </div>
       <div className="group learn">
         <h2>Learn the difference</h2>
         <p>See what agents add over a plain prompt.</p>

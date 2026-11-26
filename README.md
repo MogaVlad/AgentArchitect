@@ -111,7 +111,7 @@ Diagnoser and Advisor reuse the findings from your latest Egress Validator run o
 - **Plain prompting**: pick a prompt template, paste data (or the current floor plan) and get raw text back, with no tools and no follow-up.
 - **Prompt or agent**: each job as a prompt template next to its agent definition, with notes on what changes.
 
-The agent builder is still only in the desktop app for now.
+**Your agents**, in the left column, holds agents you build yourself. **New agent** opens the builder: name, what the agent does, instructions for the model, typed inputs and outputs, rules, and which tools it may use. It refuses agents that aren't about civil engineering, saves to `user_agents/`, and **Save and run** runs the new agent on the current plan straight away. Agents you built can be deleted from their panel; built-in ones can't.
 
 ---
 
@@ -155,11 +155,13 @@ On other layers, closed polylines become rooms or corridors (by aspect ratio), a
 - Off-topic questions are refused, first by a keyword check and then by a model check when the keywords are unclear.
 - Each agent stays in its own scope and points you to the right agent for other questions.
 
-### Desktop-only screens (for now)
+### Learning and building
 
-- **Legacy prompting:** pick a versioned prompt template, paste data and get raw text back. It's there to show what changes when you move to agents.
-- **Legacy → Agent comparison:** the same task as a prompt template and as an agent definition, side by side, with notes on what changed.
+- **Plain prompting:** pick a versioned prompt template, paste data and get raw text back. It's there to show what changes when you move to agents.
+- **Prompt or agent:** the same task as a prompt template and as an agent definition, side by side, with notes on what changes.
 - **Agent builder:** create your own agent with typed inputs, rules, outputs and a choice of tools. It checks that new agents stay within civil engineering, and saves them to `user_agents/`.
+
+All three are in both the web interface and the desktop app.
 
 ### Works through API outages
 

@@ -37,6 +37,7 @@ def _client():
     api_app._sessions.clear()
     # Real example plans, but user plans go to a fresh temp folder.
     api_app.store = PlanStore(api_app.PLANS_DIR, tempfile.mkdtemp(prefix="aa_user_plans_"))
+    api_app.USER_AGENTS_DIR = tempfile.mkdtemp(prefix="aa_user_agents_")
     return TestClient(api_app.app), fake
 
 
@@ -282,3 +283,56 @@ def test_built_ui_route_serves_only_its_own_files():
     res = client.get("/..%2F..%2Fapi%2Fapp.py")
     assert res.status_code == 200 and "<!doctype html>" in res.text.lower()
     assert "FastAPI" not in res.text
+
+
+def _new_agent(**overrides):
+    body = {
+        "name": "Door Width Auditor",
+        "category": "Fire Safety",
+        "goal": "Audit every door and exit in a floor plan against P118 minimum widths.",
+        "conversation_guidelines": "Use only the P118 validator results.",
+        "inputs": [{"name": "parsed_plan", "type": "json", "description": "Floor plan JSON"}],
+        "constraints": ["Minimum door width 0.9 m for rooms"],
+        "outputs": [{"name": "findings", "type": "json", "description": "Narrow doors"}],
+        "tools": ["p118_validator"],
+    }
+    body.update(overrides)
+    return body
+
+
+def test_create_run_and_delete_a_custom_agent():
+    client, _ = _client()
+    tools = {t["id"] for t in client.get("/api/tools").json()}
+    assert {"p118_validator", "pathfinding", "dxf_parser"} <= tools
+
+    res = client.post("/api/agents", json=_new_agent())
+    assert res.status_code == 200, res.text
+    agent = res.json()
+    assert agent["id"] == "door_width_auditor" and agent["builtin"] is False and agent["pipeline_step"] is None
+    assert os.path.isfile(os.path.join(api_app.USER_AGENTS_DIR, "door_width_auditor.json"))
+    assert "door_width_auditor" in [a["id"] for a in client.get("/api/agents").json()]
+
+    _, result = _run(client, "door_width_auditor", plan_id="example_office")
+    assert result["success"] and result["tools"] == ["p118_validator"]
+
+    assert client.post("/api/agents", json=_new_agent()).status_code == 400  # same name again
+    assert client.delete("/api/agents/door_width_auditor").json() == {"result": "deleted"}
+    assert client.delete("/api/agents/egress_validator").status_code == 400
+    assert client.delete("/api/agents/nope").status_code == 404
+
+
+def test_create_agent_rejects_incomplete_or_off_topic_agents():
+    client, _ = _client()
+    cases = [
+        (_new_agent(name=""), "Give the agent a name"),
+        (_new_agent(goal=""), "Describe what the agent does"),
+        (_new_agent(conversation_guidelines=" "), "instructions"),
+        (_new_agent(inputs=[]), "at least one input"),
+        (_new_agent(tools=["teleporter"]), "no tool called"),
+        (_new_agent(inputs=[{"name": "x", "type": "video"}]), "unknown type"),
+        (_new_agent(name="Pasta Recipe Helper", goal="Suggest a recipe for dinner", constraints=[]), "non-engineering"),
+    ]
+    for body, message in cases:
+        res = client.post("/api/agents", json=body)
+        assert res.status_code == 400 and message in res.json()["detail"], (message, res.json())
+    assert os.listdir(api_app.USER_AGENTS_DIR) == []

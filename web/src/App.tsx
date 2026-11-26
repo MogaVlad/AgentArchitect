@@ -2,6 +2,7 @@ import { Moon, Sun } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from './api'
 import AgentRail, { type LearnView } from './components/AgentRail'
+import AgentBuilder from './components/AgentBuilder'
 import CompareView from './components/CompareView'
 import LegacyView from './components/LegacyView'
 import PlanPicker from './components/PlanPicker'
@@ -44,6 +45,7 @@ export default function App() {
   const [sourceId, setSourceId] = useState<string | null>(() => localStorage.getItem('aa-source'))
   const [preview, setPreview] = useState<PlanDetail | null>(null)
   const [learnView, setLearnView] = useState<LearnView | null>(null)
+  const [building, setBuilding] = useState(false)
   const [selectedFinding, setSelectedFinding] = useState<string | null>(null)
   const [spaceFilter, setSpaceFilter] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -249,7 +251,18 @@ export default function App() {
     }
   }
 
+  const refreshAgents = async () => setAgents(await api.getAgents())
+
+  const deleteCurrentAgent = async () => {
+    if (!agent) return
+    await api.deleteAgent(agent.id)
+    setRuns((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.endsWith(`:${agent.id}`))))
+    await refreshAgents()
+    setAgentId(SOURCE_AGENT)
+  }
+
   const selectAgent = (id: string) => {
+    setBuilding(false)
     setLearnView(null)
     setAgentId(id)
     setSelectedFinding(null)
@@ -308,13 +321,32 @@ export default function App() {
           selectedId={agent?.id ?? null}
           runs={Object.fromEntries(agents.map((a) => [a.id, runs[key(a.id)]]))}
           learnView={learnView}
+          building={building}
           onSelect={selectAgent}
-          onLearn={setLearnView}
+          onLearn={(v) => {
+            setBuilding(false)
+            setLearnView(v)
+          }}
+          onNewAgent={() => {
+            setLearnView(null)
+            setBuilding(true)
+          }}
         />
+
+        {building && (
+          <AgentBuilder
+            onCancel={() => setBuilding(false)}
+            onSaved={async (saved, runNow) => {
+              await refreshAgents()
+              selectAgent(saved.id)
+              if (runNow) startRun(saved)
+            }}
+          />
+        )}
 
         {learnView === 'legacy' && <LegacyView plan={planDetail?.plan ?? null} />}
         {learnView === 'compare' && <CompareView onOpenAgent={selectAgent} />}
-        {!learnView && (
+        {!learnView && !building && (
           <>
 
         {showingPreview && preview ? (
@@ -392,6 +424,7 @@ export default function App() {
               startRun(sourceAgent)
             }}
             onSend={sendFollowup}
+            onDelete={agent.builtin ? undefined : deleteCurrentAgent}
             onSelectFinding={(id) => {
               setSelectedFinding(id === selectedFinding ? null : id)
             }}
