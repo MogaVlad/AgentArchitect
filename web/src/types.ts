@@ -1,0 +1,117 @@
+export type Point = [number, number]
+
+export interface Room {
+  id: string
+  name: string
+  type: string
+  polygon: Point[]
+  area: number
+  occupancy: number
+}
+
+export interface Corridor {
+  id: string
+  name: string
+  width: number
+  length: number
+  connects: string[]
+  polygon: Point[]
+}
+
+export interface Door {
+  id: string
+  connects: string[]
+  width: number
+  position: Point
+  is_exit: boolean
+}
+
+export interface Exit {
+  id: string
+  room_id: string
+  position: Point
+  width: number
+}
+
+export interface FloorPlan {
+  id: string
+  name: string
+  rooms: Room[]
+  corridors: Corridor[]
+  doors: Door[]
+  exits: Exit[]
+}
+
+export interface PlanSummary {
+  id: string
+  name: string
+  rooms: number
+  occupancy: number
+}
+
+export interface PlanDetail {
+  id: string
+  plan: FloorPlan
+  /** Metres to the nearest exit; null when the room has no path to an exit. */
+  travel_distances: Record<string, number | null>
+}
+
+export interface AgentField {
+  name: string
+  type: string
+  description: string
+}
+
+export interface Agent {
+  id: string
+  name: string
+  category: string
+  goal: string
+  inputs: AgentField[]
+  outputs: AgentField[]
+  constraints: string[]
+  tools: string[]
+  conversational: boolean
+  builtin: boolean
+  pipeline_step: number | null
+}
+
+export type Severity = 'critical' | 'major' | 'minor' | 'info'
+
+export interface Violation {
+  id: string
+  rule: string
+  article?: string
+  severity: Severity | string
+  location: string
+  description: string
+  measured_value?: number
+  threshold_value?: number
+}
+
+export interface RunResult {
+  success: boolean
+  error: string | null
+  response: string
+  outputs: Record<string, unknown>
+  violations: Violation[]
+  tools: string[]
+  session_id: string | null
+}
+
+export interface ChatMessage {
+  role: 'user' | 'agent'
+  text: string
+  failed?: boolean
+}
+
+export interface RunState {
+  status: 'running' | 'done' | 'error'
+  trace: string[]
+  startedAt: number
+  finishedAt?: number
+  result?: RunResult
+  messages: ChatMessage[]
+  sending: boolean
+  turnsLeft: number
+}

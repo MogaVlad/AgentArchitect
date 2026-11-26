@@ -1,0 +1,98 @@
+import type { FloorPlan, Point, Violation } from './types'
+
+export interface Bounds {
+  minX: number
+  minY: number
+  maxX: number
+  maxY: number
+}
+
+export function planBounds(plan: FloorPlan): Bounds {
+  const pts: Point[] = [
+    ...plan.rooms.flatMap((r) => r.polygon),
+    ...plan.corridors.flatMap((c) => c.polygon),
+    ...plan.exits.map((e) => e.position),
+  ]
+  if (!pts.length) return { minX: 0, minY: 0, maxX: 10, maxY: 10 }
+  return {
+    minX: Math.min(...pts.map((p) => p[0])),
+    minY: Math.min(...pts.map((p) => p[1])),
+    maxX: Math.max(...pts.map((p) => p[0])),
+    maxY: Math.max(...pts.map((p) => p[1])),
+  }
+}
+
+export function centroid(polygon: Point[]): Point {
+  const n = polygon.length || 1
+  return [polygon.reduce((s, p) => s + p[0], 0) / n, polygon.reduce((s, p) => s + p[1], 0) / n]
+}
+
+export const toPath = (polygon: Point[]) =>
+  polygon.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ') + ' Z'
+
+const ID_RE = /\b([RCDE]\d+)\b/g
+
+/** Space ids (rooms/corridors) a finding refers to, e.g. "D4 (R4 ↔ C2)" → ["R4", "C2"]. */
+export function locationSpaces(plan: FloorPlan, location: string): string[] {
+  const ids = [...location.matchAll(ID_RE)].map((m) => m[1])
+  const spaces = ids.filter((id) => plan.rooms.some((r) => r.id === id) || plan.corridors.some((c) => c.id === id))
+  if (spaces.length) return spaces
+  for (const id of ids) {
+    const door = plan.doors.find((d) => d.id === id)
+    if (door) return door.connects
+    const exit = plan.exits.find((e) => e.id === id)
+    if (exit) return [exit.room_id]
+  }
+  return []
+}
+
+/** Where to draw a finding's marker. Doors and exits win over the spaces they sit in. */
+export function locationPoint(plan: FloorPlan, location: string): Point | null {
+  const ids = [...location.matchAll(ID_RE)].map((m) => m[1])
+  for (const id of ids) {
+    const door = plan.doors.find((d) => d.id === id)
+    if (door) return door.position
+    const exit = plan.exits.find((e) => e.id === id)
+    if (exit) return exit.position
+  }
+  for (const id of ids) {
+    const space = plan.rooms.find((r) => r.id === id) ?? plan.corridors.find((c) => c.id === id)
+    if (space?.polygon.length) return centroid(space.polygon)
+  }
+  return null
+}
+
+/** Orientation of a door: along the polygon edge it sits on. */
+export function doorAngle(plan: FloorPlan, door: { position: Point; connects: string[] }): number {
+  const polys = door.connects
+    .map((id) => plan.rooms.find((r) => r.id === id)?.polygon ?? plan.corridors.find((c) => c.id === id)?.polygon)
+    .filter(Boolean) as Point[][]
+  let best = { d: Infinity, angle: 0 }
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]
+      const b = poly[(i + 1) % poly.length]
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const len2 = dx * dx + dy * dy || 1
+      const t = Math.max(0, Math.min(1, ((door.position[0] - a[0]) * dx + (door.position[1] - a[1]) * dy) / len2))
+      const px = a[0] + t * dx - door.position[0]
+      const py = a[1] + t * dy - door.position[1]
+      const d = px * px + py * py
+      if (d < best.d) best = { d, angle: Math.atan2(dy, dx) }
+    }
+  }
+  return (best.angle * 180) / Math.PI
+}
+
+export const SEVERITY_ORDER = ['critical', 'major', 'minor', 'info'] as const
+
+export function severityOf(v: Violation): (typeof SEVERITY_ORDER)[number] {
+  const s = String(v.severity).toLowerCase()
+  return (SEVERITY_ORDER as readonly string[]).includes(s) ? (s as (typeof SEVERITY_ORDER)[number]) : 'info'
+}
+
+export function worstSeverity(vs: Violation[]) {
+  for (const s of SEVERITY_ORDER) if (vs.some((v) => severityOf(v) === s)) return s
+  return null
+}
