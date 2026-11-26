@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Maximize, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   centroid,
@@ -75,17 +75,21 @@ export default function PlanView({
     ro.observe(svg)
     return () => ro.disconnect()
   }, [])
-  type Layers = Record<'labels' | 'occupancy' | 'distances' | 'findings' | 'titleBlock', boolean>
+  type Layers = Record<'labels' | 'occupancy' | 'distances' | 'findings', boolean>
   // Which layers are shown; remembered between visits.
   const [layers, setLayers] = useState<Layers>(() => {
-    const base = { labels: true, occupancy: true, distances: true, findings: true, titleBlock: true }
+    const base = { labels: true, occupancy: true, distances: true, findings: true }
     try {
-      return { ...base, ...JSON.parse(localStorage.getItem('aa-layers') ?? '{}') }
+      const saved = JSON.parse(localStorage.getItem('aa-layers') ?? '{}')
+      return Object.fromEntries(Object.keys(base).map((k) => [k, saved[k] ?? base[k as keyof Layers]])) as Layers
     } catch {
       return base
     }
   })
   useEffect(() => localStorage.setItem('aa-layers', JSON.stringify(layers)), [layers])
+  // The title block can shrink to one line; remembered between visits.
+  const [tbCollapsed, setTbCollapsed] = useState(() => localStorage.getItem('aa-title-block') === 'collapsed')
+  useEffect(() => localStorage.setItem('aa-title-block', tbCollapsed ? 'collapsed' : 'full'), [tbCollapsed])
   const [hover, setHover] = useState<Hover>(null)
   const [dragging, setDragging] = useState(false)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
@@ -138,7 +142,6 @@ export default function PlanView({
   )
   // Spaces without an outline can't be drawn; they're named under the title instead.
   const spaces = useMemo(() => allSpaces.filter((s) => s.polygon.length >= 3), [allSpaces])
-  const undrawn = allSpaces.filter((s) => s.polygon.length < 3)
 
   const findingsBySpace = useMemo(() => {
     const map = new Map<string, Violation[]>()
@@ -652,19 +655,38 @@ export default function PlanView({
 
       {notice && <p className="sheet-notice">{notice}</p>}
 
-      {undrawn.length > 0 && (
-        <p className="undrawn">
-          <b>Plan data:</b> {undrawn.map((s) => `${s.name} (${s.id})`).join(', ')}{' '}
-          {undrawn.length === 1 ? 'has' : 'have'} no outline in the floor plan file, so {undrawn.length === 1 ? 'it is' : 'they are'} not
-          drawn.
-        </p>
-      )}
-
       {/* Title block. Every cell comes from the plan, the current zoom, or the run whose findings are shown. */}
-      {layers.titleBlock && (
+      {tbCollapsed ? (
+        <section className="title-block collapsed" aria-label="Title block">
+          <h1 className="tb-value">{plan.name}</h1>
+          {checked?.metrics && (
+            <span className={`tb-value${checked.metrics.pass_fail === 'FAIL' ? ' tb-fail' : ''}`}>
+              {checked.metrics.pass_fail}, {formatNumber(checked.metrics.compliance_score)}/100
+            </span>
+          )}
+          <button
+            className="icon-button tb-toggle"
+            aria-expanded={false}
+            aria-label="Show the full title block"
+            title="Show the full title block"
+            onClick={() => setTbCollapsed(false)}
+          >
+            <ChevronUp size={16} />
+          </button>
+        </section>
+      ) : (
       <section className="title-block" aria-label="Title block">
         <div className="tb-cell tb-project">
           <span className="tb-label">Project</span>
+          <button
+            className="icon-button tb-toggle"
+            aria-expanded={true}
+            aria-label="Shrink the title block to one line"
+            title="Shrink the title block to one line"
+            onClick={() => setTbCollapsed(true)}
+          >
+            <ChevronDown size={16} />
+          </button>
           <h1 className="tb-value">{plan.name}</h1>
           <span className="tb-sub">
             {plan.rooms.length} rooms, {plan.rooms.reduce((s, x) => s + x.occupancy, 0)} people, {plan.exits.length}{' '}
@@ -733,7 +755,6 @@ export default function PlanView({
             ['occupancy', 'Occupancy'],
             ['distances', 'Travel distance'],
             ['findings', 'Findings'],
-            ['titleBlock', 'Title block'],
           ] as const
         ).map(([key, label]) => (
           <label key={key}>

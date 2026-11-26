@@ -501,23 +501,6 @@ textarea {
   cursor: grabbing;
 }
 
-.undrawn {
-  position: absolute;
-  top: 72px;
-  left: 24px;
-  max-width: 60%;
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  background: var(--panel);
-  color: var(--ink-2);
-  font-size: 13px;
-  pointer-events: none;
-}
-
-.undrawn b {
-  color: var(--ink);
-}
 
 /* Title block, bottom right of the sheet, as on a drawing. */
 .title-block {
@@ -1391,6 +1374,9 @@ details.rules ul {
     width: auto;
     margin: 0 12px 14px;
   }
+  .title-block.collapsed {
+    position: static;
+  }
   .rail {
     flex-direction: row;
     overflow-x: auto;
@@ -1446,9 +1432,6 @@ details.rules ul {
   }
   .topbar .spacer {
     display: none;
-  }
-  .undrawn {
-    max-width: calc(100% - 150px);
   }
   .layers {
     left: 8px;
@@ -2008,4 +1991,39 @@ details.rules ul {
 .stopped-note {
   margin: 14px 20px;
   color: var(--ink-2);
+}
+
+
+/* Title block: a toggle in its corner shrinks it to one line (name and status) or back. */
+.tb-project {
+  position: relative;
+  padding-right: 40px;
+}
+
+.tb-toggle {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+}
+
+.title-block.collapsed {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 44px 6px 12px;
+}
+
+.title-block.collapsed .tb-value {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title-block.collapsed .tb-toggle {
+  top: 50%;
+  transform: translateY(-50%);
 }
