@@ -174,10 +174,10 @@ Known-good model answers for the example plans are cached in `data/cache/`. When
 | Setting | Where |
 |---------|-------|
 | Gemini API key | `GEMINI_API_KEY` in `.env` |
-| Model | `MODEL` in `llm/gemini_client.py`, currently `gemma-3-27b-it`. Images use `VISION_MODEL`, currently `gemini-2.5-flash`. |
+| Model | `MODEL` and `VISION_MODEL` in `llm/gemini_client.py`, both `gemini-flash-latest`: Google's alias for its current Flash model, which reads text, images and PDFs. |
 | P118 limits | `config.py` (travel distances, door and corridor widths, exit capacity and more) |
 
-If every model request fails with a "model not found" error, check that the model is still offered. Google's current docs list `gemma-4-26b-a4b-it` and `gemma-4-31b-it` as the Gemma models hosted on the Gemini API.
+If the model can't be reached, agents fall back to saved demo answers and the app says why above the findings. To see which models your key can use, list them with the `google-genai` SDK (`client.models.list()`).
 
 ---
 
@@ -252,7 +252,7 @@ npm run build
 - **FastAPI** for the HTTP API
 - **React**, **TypeScript** and **Vite** for the web UI
 - **PyQt6** for the desktop app
-- **Google Gemini API** (`gemma-3-27b-it`, `gemini-2.5-flash` for vision)
+- **Google Gemini API** (`gemini-flash-latest` for agents and vision)
 - **ezdxf** for DXF parsing, **Pillow** for images
 
 ---
