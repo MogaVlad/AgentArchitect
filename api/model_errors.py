@@ -30,7 +30,7 @@ _KINDS = [
         re.compile(r"\b404\b|not_found|not found|is not supported|unsupported model|does not exist", re.I),
         "The model isn't available",
         "Google doesn't offer the model \"{model}\" any more, or the name is wrong.",
-        "Change MODEL in llm/gemini_client.py to a model Google still serves, for example gemma-4-26b-a4b-it, then restart the server.",
+        "Change MODEL in llm/gemini_client.py to a model Google still serves, for example gemini-flash-latest, then restart the server.",
     ),
     (
         "rate_limited",

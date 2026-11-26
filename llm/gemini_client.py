@@ -15,10 +15,11 @@ class GeminiClient:
     RETRY_BASE_DELAY = 2
     REQUEST_TIMEOUT_SECONDS = 30
     VISION_TIMEOUT_SECONDS = 90
-    MODEL = "gemma-3-27b-it"
-    #MODEL = "gemini-2.5-flash-lite"
-    #MODEL = "gemini-2.5-flash"
-    VISION_MODEL = "gemini-2.5-flash"
+    # "gemini-flash-latest" is Google's alias for the current Flash model, so it keeps
+    # working when individual versions are retired (gemma-3-27b-it was). It reads text,
+    # images and PDFs, so the same model serves the agents and the vision parser.
+    MODEL = "gemini-flash-latest"
+    VISION_MODEL = "gemini-flash-latest"
 
     def __init__(self):
         self._client = None
