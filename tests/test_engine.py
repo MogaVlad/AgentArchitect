@@ -633,6 +633,66 @@ def test_full_pipeline_with_llm():
     print(f"  L2 response length: {len(l2_response)} chars")
 
 
+def test_gemma_followup_keeps_system_prompt():
+    """Gemma has no system_instruction, so follow-ups must still carry the system prompt."""
+    captured = {}
+
+    class _Chat:
+        def send_message(self, message):
+            captured["message"] = message
+            return type("R", (), {"text": "ok"})()
+
+    class _Chats:
+        def create(self, model, config, history):
+            captured["config"] = config
+            captured["history"] = history
+            return _Chat()
+
+    client = GeminiClient()
+    client._initialized = True
+    client._client = type("C", (), {"chats": _Chats()})()
+    original_model = GeminiClient.MODEL
+    GeminiClient.MODEL = "gemma-3-27b-it"
+    try:
+        def roles_and_texts():
+            return [(c.role, c.parts[0].text) for c in captured["history"]]
+
+        # Follow-up: history starts with the agent's own answer.
+        assert client.send_with_context(
+            "SYS PROMPT WITH TOOL RESULTS", "Which violation is worst?",
+            history=[{"role": "agent", "content": "Initial report"}],
+        ) == "ok"
+        turns = roles_and_texts()
+        assert [r for r, _ in turns] == ["user", "model"]
+        assert "SYS PROMPT WITH TOOL RESULTS" in turns[0][1]
+        assert turns[1][1] == "Initial report"
+        assert captured["message"] == "Which violation is worst?"
+        assert captured["config"].system_instruction is None
+
+        # History that starts with a user turn: prompt folded into it, no extra turn.
+        client.send_with_context(
+            "SYS", "second question",
+            history=[{"role": "user", "content": "first"}, {"role": "agent", "content": "answer"}],
+        )
+        turns = roles_and_texts()
+        assert [r for r, _ in turns] == ["user", "model"]
+        assert turns[0][1].startswith("System Instructions:\nSYS") and turns[0][1].endswith("first")
+
+        # First turn, no history: prompt folded into the message itself.
+        client.send_with_context("SYS", "hello")
+        assert captured["history"] == []
+        assert captured["message"].startswith("System Instructions:\nSYS")
+
+        # Non-Gemma models use the native system_instruction instead.
+        GeminiClient.MODEL = "gemini-2.5-flash"
+        client.send_with_context("SYS", "q", history=[{"role": "agent", "content": "a"}])
+        assert captured["config"].system_instruction == "SYS"
+        assert [c.role for c in captured["history"]] == ["model"]
+    finally:
+        GeminiClient.MODEL = original_model
+    print("PASS: test_gemma_followup_keeps_system_prompt")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("Phase 2 Engine + Tools Integration Tests")
