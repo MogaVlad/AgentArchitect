@@ -1,0 +1,81 @@
+// Plain-language names for engine identifiers, so the UI never shows snake_case.
+
+// Written to sit mid-sentence ("Uses the P118 validator and evacuation pathfinding").
+const TOOL_NAMES: Record<string, string> = {
+  p118_validator: 'the P118 validator',
+  pathfinding: 'evacuation pathfinding',
+  structural_checker: 'the structural checker',
+  metrics: 'compliance metrics',
+  dxf_parser: 'the DXF parser',
+  gemini_vision: 'the vision parser',
+}
+
+const RULE_NAMES: Record<string, string> = {
+  travel_distance: 'Travel distance to exit',
+  dead_end_corridor: 'Dead-end corridor',
+  door_width: 'Door too narrow',
+  corridor_width: 'Corridor too narrow',
+  exit_capacity: 'Exit capacity',
+  exit_count: 'Too few exits',
+  room_exit_count: 'Too few exits from room',
+  emergency_lighting: 'Emergency lighting missing',
+  blocked_room: 'Room has no path to an exit',
+  borderline_corridor_width: 'Corridor width near the limit',
+  anomaly_no_doors: 'Space has no doors',
+  anomaly_overlapping_spaces: 'Spaces overlap',
+  anomaly_invalid_reference: 'Unknown space reference',
+  anomaly_missing_polygon: 'Space has no outline',
+  anomaly_invalid_area: 'Invalid area',
+  anomaly_zero_length_corridor: 'Corridor has zero length',
+  anomaly_zero_width_corridor: 'Corridor has zero width',
+}
+
+// Units for measured/threshold values, by rule.
+const RULE_UNITS: Record<string, string> = {
+  travel_distance: 'm',
+  dead_end_corridor: 'm',
+  door_width: 'm',
+  corridor_width: 'm',
+  borderline_corridor_width: 'm',
+  exit_capacity: 'people',
+  exit_count: 'exits',
+}
+
+const humanize = (id: string) => {
+  const s = id.replace(/[_-]+/g, ' ').trim()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+export const toolName = (id: string) => TOOL_NAMES[id] ?? humanize(id).toLowerCase()
+
+/** "a", "a and b", "a, b and c" */
+export const toolList = (ids: string[]) => {
+  const names = ids.map(toolName)
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+export const ruleName = (id: string) => RULE_NAMES[id] ?? humanize(id)
+export const ruleUnit = (id: string) => RULE_UNITS[id] ?? ''
+
+export const severityLabel: Record<string, string> = {
+  critical: 'Critical',
+  major: 'Major',
+  minor: 'Minor',
+  info: 'Info',
+}
+
+/** Turns engine status lines ("Running tool: pathfinding...") into trace steps. */
+export function traceStep(status: string): string {
+  const tool = status.match(/^Running tool: (\w+)/)
+  if (tool) return `Ran ${toolName(tool[1])}`
+  const map: Record<string, string> = {
+    'Running tools...': 'Started tools',
+    'Assembling prompt...': 'Combined tool results with the agent brief',
+    'Calling LLM...': 'Asked the model',
+    'Parsing output...': 'Read structured output',
+    'Loaded cached response': 'Used a saved answer (model unavailable)',
+    'Done': 'Finished',
+  }
+  return map[status] ?? status.replace(/\.\.\.$/, '')
+}
+
+export const formatNumber = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ''))
