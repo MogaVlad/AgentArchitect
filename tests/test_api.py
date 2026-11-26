@@ -386,13 +386,40 @@ def test_cached_answer_is_flagged_with_a_plain_reason():
     assert "V001" in {v["id"] for v in result["violations"]}
 
 
-def test_failed_run_without_saved_answer_explains_plainly():
+def test_without_saved_answer_the_tools_write_the_report():
     client, _ = _client()
-    api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["bad_key"]))
+    api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["service_error"]))
     added = client.post("/api/plans", json={"filename": "x.json", "content": _office_json(name="Unseen Plan")}).json()
     res = client.post("/api/agents/egress_validator/run", json={"plan_id": added["id"]})
     result = json.loads(res.text.splitlines()[-1])
-    assert result["success"] is False and result["cached"] is False
-    assert result["model_issue"]["kind"] == "bad_key"
+    # No saved answer exists for this plan, but the tools ran: the app reports what they measured.
+    assert result["success"] is True and result["answer_source"] == "tools" and result["cached"] is False
+    assert result["model_issue"]["kind"] == "service_error"
+    report = result["response"]
+    assert "report from the tool results" in report and "isn't the agent's own analysis" in report
+    assert "**FAIL**" in report and "V001" in report and "Open Office A (R2)" in report
+    assert "| Server Room (R4) | 39.1 m |" in report
+    assert result["session_id"] is None  # follow-ups need the model
+    assert "UNAVAILABLE" not in res.text
+
+
+def test_compliant_plan_tools_report_says_it_passes():
+    client, _ = _client()
+    api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["service_error"]))
+    res = client.post("/api/agents/egress_validator/run", json={"plan_id": "example_compliant"})
+    result = json.loads(res.text.splitlines()[-1])
+    assert result["success"] and result["answer_source"] == "tools" and result["violations"] == []
+    assert "**PASS**, compliance score 100.0/100" in result["response"]
+    assert "The tools found nothing that breaks P118." in result["response"]
+
+
+def test_agent_without_tools_still_fails_plainly():
+    client, _ = _client()
+    api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["bad_key"]))
+    body = _new_agent(tools=[])
+    client.post("/api/agents", json=body)
+    res = client.post("/api/agents/door_width_auditor/run", json={"plan_id": "example_compliant"})
+    result = json.loads(res.text.splitlines()[-1])
+    assert result["success"] is False and result["response"] == ""
     assert result["error"].startswith("The API key was refused.")
     assert "INVALID_ARGUMENT" not in res.text

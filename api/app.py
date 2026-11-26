@@ -29,6 +29,7 @@ from tools.registry import ToolRegistry
 from api.plans import PlanError, PlanStore, validate_plan
 from api.sources import SourceError, SourceStore
 from api.model_errors import describe_model_error, redact
+from api.tool_report import build_tool_report
 from llm.gemini_client import GeminiClient
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -460,29 +461,53 @@ def run_agent(agent_id: str, req: RunRequest):
             model_issue = describe_model_error(raw_model_error, GeminiClient.MODEL) if raw_model_error else None
             if raw_model_error:
                 print(f"[model error] {agent.id}: {redact(raw_model_error)}", flush=True)
-            error = result.error
-            if not result.success and model_issue:
+            metrics = ToolRegistry().get_tool("metrics")({"violations": violations})
+            parsed = extract_parsed_plan(result.tool_results, result.outputs, req.source_id) if req.source_id else {}
+
+            # Where the written answer came from: the model, a saved demo answer, or (when the
+            # model failed and nothing was saved) a report the app writes from the tool results.
+            answer_source = "saved" if result.fallback_reason else "model"
+            success, response, error = result.success, result.explanation, result.error
+            if not result.success and model_issue and result.tool_results:
+                plan = None
+                if req.plan_id:
+                    try:
+                        plan = _read_plan(req.plan_id)
+                    except HTTPException:
+                        plan = None
+                try:
+                    distances = json.loads(result.tool_results.get("pathfinding", "null"))
+                except (TypeError, ValueError):
+                    distances = None
+                answer_source = "tools"
+                success, error = True, None
+                response = build_tool_report(
+                    agent.name, violations, metrics, distances if isinstance(distances, dict) else None,
+                    plan, parsed.get("parsed_plan"),
+                )
+            elif not result.success and model_issue:
                 error = f"{model_issue['title']}. {model_issue['detail']}"
+                response = ""  # a failed run's "explanation" is the raw model error; it is never sent
+
             payload: Dict[str, Any] = {
                 "type": "result",
-                "success": result.success,
+                "success": success,
                 "error": error,
+                "answer_source": answer_source,
                 # True when the written answer is a saved one recorded for the demo plans.
-                "cached": bool(result.fallback_reason),
+                "cached": answer_source == "saved",
                 "model_issue": model_issue,
-                # A failed run's "explanation" is the raw model error; it is never sent.
-                "response": result.explanation if result.success or not model_issue else "",
+                "response": response,
                 "outputs": {k: v for k, v in result.outputs.items() if k != "response"} if result.success else {},
                 "violations": violations,
                 # Score and pass/fail come from the engine's metrics tool, never from the model.
-                "metrics": ToolRegistry().get_tool("metrics")({"violations": violations}),
+                "metrics": metrics,
                 "finished_at": datetime.now(timezone.utc).isoformat(),
                 "tools": list(result.tool_results.keys()),
                 "session_id": None,
             }
-            if req.source_id:
-                payload.update(extract_parsed_plan(result.tool_results, result.outputs, req.source_id))
-            if result.success and agent.conversational:
+            payload.update(parsed)
+            if result.success and agent.conversational and answer_source != "tools":
                 conv = ConversationManager(agent, runner().client)
                 conv.initialize(
                     PromptBuilder.build_system_prompt(agent, result.tool_results),
