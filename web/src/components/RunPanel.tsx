@@ -188,7 +188,7 @@ export default function RunPanel(props: Props) {
 
         {chain.needed && (
           <div className={`needs${blocked ? '' : ' ready'}`}>
-            {blocked ? <Info size={16} /> : <CircleCheck size={16} color="var(--exit)" />}
+            {blocked ? <Info size={16} /> : <CircleCheck size={16} color="var(--action)" />}
             <span>
               {blocked ? (
                 <>
