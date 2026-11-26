@@ -47,8 +47,15 @@ export interface FloorPlan {
 export interface PlanSummary {
   id: string
   name: string
+  /** "example" ships with the app (hidden, never deleted); "user" is a copy the user added. */
+  source: 'example' | 'user'
   rooms: number
   occupancy: number
+}
+
+export interface PlanList {
+  plans: PlanSummary[]
+  hidden_examples: number
 }
 
 export interface PlanDetail {

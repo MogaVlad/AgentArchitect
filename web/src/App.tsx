@@ -2,6 +2,7 @@ import { Moon, Sun } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from './api'
 import AgentRail from './components/AgentRail'
+import PlanPicker from './components/PlanPicker'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
 import type { Agent, CheckedBy, PlanDetail, PlanSummary, RunState } from './types'
@@ -27,6 +28,7 @@ function Brand() {
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('aa-theme') as Theme) || 'blueprint')
   const [plans, setPlans] = useState<PlanSummary[]>([])
+  const [hiddenExamples, setHiddenExamples] = useState(0)
   const [agents, setAgents] = useState<Agent[]>([])
   const [planId, setPlanId] = useState<string | null>(() => localStorage.getItem('aa-plan'))
   const [planDetail, setPlanDetail] = useState<PlanDetail | null>(null)
@@ -46,21 +48,53 @@ export default function App() {
     Promise.all([api.getPlans(), api.getAgents()])
       .then(([p, a]) => {
         setLoadError(null)
-        setPlans(p)
+        setPlans(p.plans)
+        setHiddenExamples(p.hidden_examples)
         setAgents(a)
-        setPlanId((current) => (current && p.some((x) => x.id === current) ? current : p[0]?.id ?? null))
+        setPlanId((current) => (current && p.plans.some((x) => x.id === current) ? current : p.plans[0]?.id ?? null))
       })
       .catch((e) => setLoadError(String(e.message ?? e)))
   }, [attempt])
 
   useEffect(() => {
-    if (!planId) return
+    if (!planId) {
+      setPlanDetail(null)
+      return
+    }
     localStorage.setItem('aa-plan', planId)
     setPlanDetail(null)
     setSelectedFinding(null)
     setSpaceFilter(null)
     api.getPlan(planId).then(setPlanDetail).catch((e) => setLoadError(String(e.message ?? e)))
   }, [planId])
+
+  // ── Floor plan list: add, remove, restore ──
+  const refreshPlans = async (select?: string) => {
+    const list = await api.getPlans()
+    setPlans(list.plans)
+    setHiddenExamples(list.hidden_examples)
+    setPlanId((current) => {
+      const want = select ?? current
+      return want && list.plans.some((p) => p.id === want) ? want : list.plans[0]?.id ?? null
+    })
+  }
+
+  const addPlanFile = async (file: File) => {
+    const added = await api.addPlan(file.name, await file.text())
+    await refreshPlans(added.id)
+  }
+
+  const removePlanEntry = async (plan: PlanSummary) => {
+    await api.removePlan(plan.id)
+    // Runs on a removed plan can't be continued; drop them.
+    setRuns((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(`${plan.id}:`))))
+    await refreshPlans()
+  }
+
+  const restoreExamples = async () => {
+    await api.restoreExamples()
+    await refreshPlans()
+  }
 
   const key = (a: string) => `${planId}:${a}`
   const agent = agents.find((a) => a.id === agentId) ?? agents[0]
@@ -178,16 +212,15 @@ export default function App() {
       </svg>
       <header className="topbar">
         <Brand />
-        <label className="plan-picker">
-          <span>Floor plan</span>
-          <select value={planId ?? ''} onChange={(e) => setPlanId(e.target.value)}>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PlanPicker
+          plans={plans}
+          hiddenExamples={hiddenExamples}
+          selectedId={planId}
+          onSelect={setPlanId}
+          onAdd={addPlanFile}
+          onRemove={removePlanEntry}
+          onRestoreExamples={restoreExamples}
+        />
         <span className="spacer" />
         <button
           className="icon-button"
@@ -225,6 +258,13 @@ export default function App() {
               setSpaceFilter(id)
             }}
           />
+        ) : plans.length === 0 ? (
+          <div className="sheet">
+            <div className="empty sheet-empty">
+              <h3>No floor plans</h3>
+              <p>Open the Floor plan menu at the top to add a floor plan from your computer, or show the hidden examples again.</p>
+            </div>
+          </div>
         ) : (
           <div className="sheet" aria-busy="true" />
         )}

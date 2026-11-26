@@ -10,3 +10,5 @@ __pycache__/
 user_agents/*.json
 !user_agents/.gitkeep
 *.dxf
+user_plans/*.json
+!user_plans/.gitkeep
