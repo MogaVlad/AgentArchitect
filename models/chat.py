@@ -37,6 +37,9 @@ class AgentResult:
     explanation: str = ""
     tool_results: dict = field(default_factory=dict)
     error: Optional[str] = None
+    # Set when the model couldn't be reached and a saved (cached) answer was used instead:
+    # the model's error, kept so the UI can explain why.
+    fallback_reason: Optional[str] = None
 
     def to_dict(self) -> dict:
         d = {

@@ -1,7 +1,7 @@
 import { Check, CircleCheck, Info, Loader, Play, RotateCcw, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SEVERITY_ORDER, locationSpaces, severityOf } from '../plan'
-import type { Agent, FloorPlan, RunState, Violation } from '../types'
+import type { Agent, FloorPlan, ModelIssue, RunState, Violation } from '../types'
 import { ruleName, severityLabel, toolList, traceStep, withUnit } from '../wording'
 import AgentDefinitionDialog from './AgentDefinition'
 import Markdown from './Markdown'
@@ -48,6 +48,22 @@ interface Props {
 }
 
 type Tab = 'findings' | 'report' | 'ask'
+
+/** Says plainly that the written answer is a saved demo answer, why, what is still live, and how to fix it. */
+function DemoNotice({ issue, place }: { issue: ModelIssue | null | undefined; place: 'findings' | 'report' }) {
+  return (
+    <div className="demo-notice" role="note">
+      <strong>Saved demo answer: the model wasn't used</strong>
+      <p>
+        {issue ? `${issue.title}. ${issue.detail} ` : ''}
+        {place === 'findings'
+          ? 'The findings below were measured just now by the tools and are current. The written report is a saved answer recorded for this demo plan, not a new analysis.'
+          : 'The report below is a saved answer recorded for this demo plan, not a new analysis. The findings were measured just now by the tools and are current.'}
+      </p>
+      {issue && <p className="fix">To get a live answer: {issue.fix}</p>}
+    </div>
+  )
+}
 
 function Trace({ run }: { run: RunState }) {
   const [now, setNow] = useState(() => Date.now())
@@ -310,7 +326,8 @@ export default function RunPanel(props: Props) {
         {run?.status === 'error' && (
           <div className="error-box" role="alert">
             <strong>The run failed</strong>
-            {result?.error || 'The agent returned no result.'} Check that the API server is running, then run again.
+            {result?.error || 'The agent returned no result.'}{' '}
+            {result?.model_issue ? result.model_issue.fix : 'Check that the API server is running, then run again.'}
           </div>
         )}
 
@@ -384,6 +401,7 @@ export default function RunPanel(props: Props) {
 
             {tab === 'findings' && hasFindings && (
               <div role="tabpanel">
+                {result.cached && <DemoNotice issue={result.model_issue} place="findings" />}
                 {violations.length === 0 ? (
                   <div className="empty">
                     <h3>No findings</h3>
@@ -429,6 +447,7 @@ export default function RunPanel(props: Props) {
 
             {tab === 'report' && (
               <div role="tabpanel">
+                {result.cached && <DemoNotice issue={result.model_issue} place="report" />}
                 <Markdown text={result.response} />
               </div>
             )}

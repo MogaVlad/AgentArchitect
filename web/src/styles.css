@@ -1963,3 +1963,29 @@ details.rules ul {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Saved demo answer: shown at the top of Findings and Report when the model wasn't used. */
+.demo-notice {
+  margin: 14px 20px 4px;
+  padding: 12px 14px;
+  border: 1px dashed var(--major);
+  border-radius: 2px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.demo-notice strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--major);
+}
+
+.demo-notice p {
+  margin: 0;
+}
+
+.demo-notice .fix {
+  margin-top: 6px;
+  color: var(--ink);
+}

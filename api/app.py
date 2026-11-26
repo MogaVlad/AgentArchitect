@@ -28,6 +28,8 @@ from models.agent_definition import AgentDefinition
 from tools.registry import ToolRegistry
 from api.plans import PlanError, PlanStore, validate_plan
 from api.sources import SourceError, SourceStore
+from api.model_errors import describe_model_error, redact
+from llm.gemini_client import GeminiClient
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENTS_DIR = os.path.join(ROOT, config.AGENTS_DIR)
@@ -451,12 +453,26 @@ def run_agent(agent_id: str, req: RunRequest):
                 agent, inputs, status_callback=lambda m: events.put({"type": "status", "message": m}),
             )
             violations = extract_violations(result.tool_results, result.outputs, req.violations)
+            # When the model failed, explain why in plain words. The raw error stays on the server.
+            raw_model_error = result.fallback_reason or (
+                result.error if result.error and result.error.startswith("[Error") else None
+            )
+            model_issue = describe_model_error(raw_model_error, GeminiClient.MODEL) if raw_model_error else None
+            if raw_model_error:
+                print(f"[model error] {agent.id}: {redact(raw_model_error)}", flush=True)
+            error = result.error
+            if not result.success and model_issue:
+                error = f"{model_issue['title']}. {model_issue['detail']}"
             payload: Dict[str, Any] = {
                 "type": "result",
                 "success": result.success,
-                "error": result.error,
-                "response": result.explanation,
-                "outputs": {k: v for k, v in result.outputs.items() if k != "response"},
+                "error": error,
+                # True when the written answer is a saved one recorded for the demo plans.
+                "cached": bool(result.fallback_reason),
+                "model_issue": model_issue,
+                # A failed run's "explanation" is the raw model error; it is never sent.
+                "response": result.explanation if result.success or not model_issue else "",
+                "outputs": {k: v for k, v in result.outputs.items() if k != "response"} if result.success else {},
                 "violations": violations,
                 # Score and pass/fail come from the engine's metrics tool, never from the model.
                 "metrics": ToolRegistry().get_tool("metrics")({"violations": violations}),
@@ -476,8 +492,11 @@ def run_agent(agent_id: str, req: RunRequest):
                 _sessions[session_id] = {"conversation": conv}
                 payload["session_id"] = session_id
             events.put(payload)
-        except Exception as e:  # surface engine failures to the UI
-            events.put({"type": "result", "success": False, "error": str(e), "response": "",
+        except Exception as e:  # engine failure: details to the server log, a plain message to the UI
+            print(f"[engine error] {agent_id}: {redact(repr(e))}", flush=True)
+            events.put({"type": "result", "success": False,
+                        "error": "The agent stopped because of an internal error. The server's terminal shows the details.",
+                        "cached": False, "model_issue": None, "response": "",
                         "outputs": {}, "violations": [], "metrics": None,
                         "finished_at": datetime.now(timezone.utc).isoformat(),
                         "tools": [], "session_id": None})

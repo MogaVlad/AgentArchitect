@@ -121,10 +121,21 @@ export interface RunResult {
   finished_at: string
   tools: string[]
   session_id: string | null
+  /** True when the model couldn't be reached and a saved demo answer was used. */
+  cached?: boolean
+  /** Why the model failed, in plain words (never the raw error). */
+  model_issue?: ModelIssue | null
   /** Parser runs only: the plan read from the drawing, how it was read, or why none could be used. */
   parsed_plan?: FloorPlan | null
   parsed_by?: 'dxf_parser' | 'model' | null
   parse_error?: string | null
+}
+
+export interface ModelIssue {
+  kind: string
+  title: string
+  detail: string
+  fix: string
 }
 
 /** A drawing the user added for the Floor Plan Parser. */

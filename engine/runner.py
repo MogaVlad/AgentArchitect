@@ -63,6 +63,7 @@ class AgentRunner:
             if cached:
                 _status("Loaded cached response")
                 cached.tool_results = tool_results
+                cached.fallback_reason = response
                 if not cached.outputs or cached.outputs == {}:
                     cached.outputs = self._parse_outputs(
                         cached.explanation, definition,
