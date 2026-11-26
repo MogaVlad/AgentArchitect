@@ -2,7 +2,7 @@ import { Check, CircleCheck, Info, Loader, Play, RotateCcw, Send, X } from 'luci
 import { useEffect, useRef, useState } from 'react'
 import { SEVERITY_ORDER, locationSpaces, severityOf } from '../plan'
 import type { Agent, FloorPlan, RunState, Violation } from '../types'
-import { formatNumber, ruleName, ruleUnit, severityLabel, toolList, traceStep } from '../wording'
+import { ruleName, severityLabel, toolList, traceStep, withUnit } from '../wording'
 import Markdown from './Markdown'
 import { SeverityIcon } from './SeverityShape'
 
@@ -100,7 +100,6 @@ function Finding({ v, plan, pressed, onSelect }: { v: Violation; plan: FloorPlan
     .map((id) => plan.rooms.find((r) => r.id === id)?.name ?? plan.corridors.find((c) => c.id === id)?.name)
     .filter(Boolean)
     .join(', ')
-  const unit = ruleUnit(v.rule)
   return (
     <li>
       <button ref={ref} className="finding" aria-pressed={pressed} onClick={onSelect}>
@@ -114,8 +113,7 @@ function Finding({ v, plan, pressed, onSelect }: { v: Violation; plan: FloorPlan
           <span className="figures">
             {v.measured_value !== undefined && v.threshold_value !== undefined && (
               <span>
-                Measured <b>{formatNumber(v.measured_value)}{unit && ` ${unit}`}</b>, limit {formatNumber(v.threshold_value)}
-                {unit && ` ${unit}`}
+                Measured <b>{withUnit(v.measured_value, v.rule)}</b>, limit {withUnit(v.threshold_value, v.rule)}
               </span>
             )}
             {v.article && <span>{v.article}</span>}

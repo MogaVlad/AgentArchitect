@@ -56,6 +56,15 @@ export const toolList = (ids: string[]) => {
 export const ruleName = (id: string) => RULE_NAMES[id] ?? humanize(id)
 export const ruleUnit = (id: string) => RULE_UNITS[id] ?? ''
 
+const SINGULAR: Record<string, string> = { exits: 'exit', people: 'person' }
+
+/** A measured or limit value with the rule's unit, singular when the value is 1 ("1 exit", "20 m"). */
+export function withUnit(value: number, rule: string): string {
+  const unit = ruleUnit(rule)
+  if (!unit) return formatNumber(value)
+  return `${formatNumber(value)} ${value === 1 ? SINGULAR[unit] ?? unit : unit}`
+}
+
 export const severityLabel: Record<string, string> = {
   critical: 'Critical',
   major: 'Major',

@@ -85,6 +85,51 @@ export function doorAngle(plan: FloorPlan, door: { position: Point; connects: st
   return (best.angle * 180) / Math.PI
 }
 
+/** The area a finding is about: its door or exit opening, its rooms/corridors, or the whole plan. */
+export function findingArea(plan: FloorPlan, v: Violation, opening: number): Bounds {
+  const ids = [...v.location.matchAll(ID_RE)].map((m) => m[1])
+  for (const id of ids) {
+    const o = plan.doors.find((d) => d.id === id) ?? plan.exits.find((e) => e.id === id)
+    if (o) {
+      const h = opening / 2
+      return { minX: o.position[0] - h, minY: o.position[1] - h, maxX: o.position[0] + h, maxY: o.position[1] + h }
+    }
+  }
+  const polys = locationSpaces(plan, v.location)
+    .map((id) => plan.rooms.find((r) => r.id === id)?.polygon ?? plan.corridors.find((c) => c.id === id)?.polygon)
+    .filter((p): p is Point[] => !!p && p.length >= 3)
+  if (!polys.length) return planBounds(plan)
+  const pts = polys.flat()
+  return {
+    minX: Math.min(...pts.map((p) => p[0])),
+    minY: Math.min(...pts.map((p) => p[1])),
+    maxX: Math.max(...pts.map((p) => p[0])),
+    maxY: Math.max(...pts.map((p) => p[1])),
+  }
+}
+
+/** A revision cloud: scalloped arcs around a rectangle, drawn clockwise so they bulge outwards. */
+export function cloudPath(b: Bounds, scallop: number): string {
+  const w = b.maxX - b.minX
+  const h = b.maxY - b.minY
+  const nx = Math.max(2, Math.round(w / scallop))
+  const ny = Math.max(2, Math.round(h / scallop))
+  const sx = w / nx
+  const sy = h / ny
+  const arc = (dx: number, dy: number) => {
+    const r = (Math.hypot(dx, dy) / 2) * 1.1
+    return `a${r} ${r} 0 0 1 ${dx} ${dy}`
+  }
+  return [
+    `M${b.minX} ${b.minY}`,
+    ...Array.from({ length: nx }, () => arc(sx, 0)),
+    ...Array.from({ length: ny }, () => arc(0, sy)),
+    ...Array.from({ length: nx }, () => arc(-sx, 0)),
+    ...Array.from({ length: ny }, () => arc(0, -sy)),
+    'Z',
+  ].join(' ')
+}
+
 /** On-screen drawing scale as 1 : N, from CSS pixels per plan metre (1 CSS px = 1/96 in = 0.2646 mm). */
 export function screenScale(pxPerMetre: number): number {
   return Math.round(1000 / (pxPerMetre * (25.4 / 96)))
