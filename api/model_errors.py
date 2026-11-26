@@ -29,8 +29,8 @@ _KINDS = [
         "model_unavailable",
         re.compile(r"\b404\b|not_found|not found|is not supported|unsupported model|does not exist", re.I),
         "The model isn't available",
-        "Google doesn't offer the model \"{model}\" any more, or the name is wrong.",
-        "Change MODEL in llm/gemini_client.py to a model Google still serves, for example gemini-flash-latest, then restart the server.",
+        "Google doesn't offer the model \"{model}\" or its backup models any more, or the names are wrong.",
+        "Set MODEL and FALLBACK_MODELS in llm/gemini_client.py to models your API key can use (the README explains how to list them), then restart the server.",
     ),
     (
         "rate_limited",
