@@ -2,7 +2,9 @@ import { Maximize, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   centroid,
+  cloudPath,
   doorAngle,
+  findingArea,
   floorLabel,
   locationPoint,
   locationSpaces,
@@ -14,7 +16,7 @@ import {
   worstSeverity,
 } from '../plan'
 import type { CheckedBy, FloorPlan, Violation } from '../types'
-import { formatNumber, ruleName } from '../wording'
+import { formatNumber, ruleName, withUnit } from '../wording'
 import { SeverityIcon, shapePath } from './SeverityShape'
 
 interface Props {
@@ -257,7 +259,8 @@ export default function PlanView({
 
   const pxPerMetre = box.w > 0 ? Math.min(box.w / view.w, box.h / view.h) : 0
   const selected = violations.find((v) => v.id === selectedId)
-  const selectedSpaces = selected ? locationSpaces(plan, selected.location) : selectedSpace ? [selectedSpace] : []
+  // A clicked room is outlined; a selected finding gets a revision cloud instead (drawn below).
+  const selectedSpaces = !selected && selectedSpace ? [selectedSpace] : []
   const hoveredSpace = hover?.kind === 'space' ? spaces.find((s) => s.id === hover.id) : undefined
 
   // Hatch spacing and dimension offsets are in plan metres, so they scale with the drawing.
@@ -543,11 +546,43 @@ export default function PlanView({
                 data-finding={v.id}
               >
                 <circle r={r * 1.6} fill="transparent" />
-                {v.id === selectedId && <circle className="ring" r={r * 1.5} />}
                 <path className="shape" d={shapePath(sev, r)} />
               </g>
             )
           })}
+
+        {/* Revision cloud around the selected finding, in its severity's colour, with a leader note
+            giving the measured value against the limit straight from the finding. */}
+        {selected &&
+          (() => {
+            const sev = severityOf(selected)
+            const area = findingArea(plan, selected, unit * 2.2)
+            const m = unit * 0.6
+            const b = { minX: area.minX - m, minY: area.minY - m, maxX: area.maxX + m, maxY: area.maxY + m }
+            const figures =
+              selected.measured_value !== undefined && selected.measured_value !== null &&
+              selected.threshold_value !== undefined && selected.threshold_value !== null
+                ? `: ${withUnit(selected.measured_value, selected.rule)}, limit ${withUnit(selected.threshold_value, selected.rule)}`
+                : ''
+            const note = `${selected.id} ${ruleName(selected.rule)}${figures}`
+            const fs = unit * 0.78
+            const cx = (b.minX + b.maxX) / 2
+            const noteY = b.minY - unit * 2.1
+            const noteW = note.length * fs * 0.5
+            // Keep the note over the drawing; the leader runs from the cloud to wherever the note lands.
+            const half = noteW / 2 + fs * 0.4
+            const noteX = Math.min(Math.max(cx, bounds.minX + half), Math.max(bounds.minX + half, bounds.maxX - half))
+            return (
+              <g className={`cloud sev-${sev}`} pointerEvents="none">
+                <path className="cloud-line" d={cloudPath(b, unit * 1.1)} />
+                <line className="cloud-leader" x1={cx} y1={b.minY - unit * 0.55} x2={noteX} y2={noteY + fs * 0.4} />
+                <rect className="cloud-note-bg" x={noteX - half} y={noteY - fs * 1.05} width={noteW + fs * 0.8} height={fs * 1.45} />
+                <text className="cloud-note" x={noteX} y={noteY} fontSize={fs}>
+                  {note}
+                </text>
+              </g>
+            )
+          })()}
       </svg>
 
       {undrawn.length > 0 && (

@@ -654,31 +654,43 @@ textarea {
   fill: var(--minor);
 }
 
-.marker .ring {
+.cloud.sev-critical {
+  --cloud: var(--critical);
+}
+
+.cloud.sev-major {
+  --cloud: var(--major);
+}
+
+.cloud.sev-minor,
+.cloud.sev-info {
+  --cloud: var(--minor);
+}
+
+.cloud-line,
+.cloud-leader {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
+  stroke: var(--cloud);
+  stroke-width: 1.6;
   vector-effect: non-scaling-stroke;
 }
 
-.marker.selected .ring {
-  animation: ping 1.2s ease-out 2;
+.cloud-leader {
+  stroke-width: 1;
 }
 
-@keyframes ping {
-  from {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(2.2);
-  }
+.cloud-note-bg {
+  fill: var(--sheet);
+  stroke: var(--cloud);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-.marker .ring {
-  transform-box: fill-box;
-  transform-origin: center;
+.cloud-note {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 600;
+  fill: var(--cloud);
+  text-anchor: middle;
 }
 
 .tooltip {
