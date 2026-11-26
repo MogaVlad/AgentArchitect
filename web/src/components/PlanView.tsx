@@ -24,6 +24,8 @@ interface Props {
   distances: Record<string, number | null>
   violations: Violation[]
   checked: CheckedBy | null
+  /** A line shown at the top of the sheet, e.g. "Preview … not saved yet". */
+  notice?: string
   selectedId: string | null
   selectedSpace: string | null
   onSelectFinding: (id: string) => void
@@ -56,6 +58,7 @@ export default function PlanView({
   distances,
   violations,
   checked,
+  notice,
   selectedId,
   selectedSpace,
   onSelectFinding,
@@ -584,6 +587,8 @@ export default function PlanView({
             )
           })()}
       </svg>
+
+      {notice && <p className="sheet-notice">{notice}</p>}
 
       {undrawn.length > 0 && (
         <p className="undrawn">

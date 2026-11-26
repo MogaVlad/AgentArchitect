@@ -26,13 +26,15 @@ from engine.prompt_builder import PromptBuilder
 from engine.runner import AgentRunner
 from models.agent_definition import AgentDefinition
 from tools.registry import ToolRegistry
-from api.plans import PlanError, PlanStore
+from api.plans import PlanError, PlanStore, validate_plan
+from api.sources import SourceError, SourceStore
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENTS_DIR = os.path.join(ROOT, config.AGENTS_DIR)
 USER_AGENTS_DIR = os.path.join(ROOT, config.USER_AGENTS_DIR)
 PLANS_DIR = os.path.join(ROOT, config.FLOOR_PLANS_DIR)
 USER_PLANS_DIR = os.path.join(ROOT, "user_plans")
+USER_SOURCES_DIR = os.path.join(ROOT, "user_sources")
 WEB_DIST = os.path.join(ROOT, "web", "dist")
 
 # Order in which the built-in agents form the review pipeline.
@@ -42,6 +44,7 @@ app = FastAPI(title="AgentArchitect API")
 _runner: Optional[AgentRunner] = None
 _sessions: Dict[str, Dict[str, Any]] = {}
 store = PlanStore(PLANS_DIR, USER_PLANS_DIR)
+sources = SourceStore(USER_SOURCES_DIR)
 
 
 def runner() -> AgentRunner:
@@ -128,16 +131,64 @@ def restore_examples():
     return store.list()
 
 
-@app.get("/api/plans/{plan_id}")
-def get_plan(plan_id: str):
-    plan = _read_plan(plan_id)
+def _distances(plan: Dict[str, Any]) -> Dict[str, Optional[float]]:
     try:
         raw = ToolRegistry().get_tool("pathfinding")(plan)
     except Exception:
         raw = {}
     # Unreachable rooms come back as infinity, which JSON can't carry: send null.
-    distances = {k: (v if isinstance(v, (int, float)) and math.isfinite(v) else None) for k, v in raw.items()}
-    return {"id": plan_id, "plan": plan, "travel_distances": distances}
+    return {k: (v if isinstance(v, (int, float)) and math.isfinite(v) else None) for k, v in raw.items()}
+
+
+@app.get("/api/plans/{plan_id}")
+def get_plan(plan_id: str):
+    plan = _read_plan(plan_id)
+    return {"id": plan_id, "plan": plan, "travel_distances": _distances(plan)}
+
+
+class PreviewRequest(BaseModel):
+    plan: Dict[str, Any]
+
+
+@app.post("/api/plans/preview")
+def preview_plan(req: PreviewRequest):
+    """Check a plan that isn't saved yet (e.g. parser output) and measure its travel distances."""
+    try:
+        validate_plan(req.plan)
+    except PlanError as e:
+        return {"valid": False, "error": str(e), "travel_distances": {}}
+    return {"valid": True, "error": None, "travel_distances": _distances(req.plan)}
+
+
+# ── Drawings for the Floor Plan Parser ─────────────────────────────
+
+@app.get("/api/sources")
+def list_sources():
+    return {"sources": sources.list()}
+
+
+class AddSourceRequest(BaseModel):
+    filename: str
+    data_base64: str
+
+
+@app.post("/api/sources")
+def add_source(req: AddSourceRequest):
+    """Copy a drawing chosen by the user into user_sources/."""
+    try:
+        return sources.add(req.filename, req.data_base64)
+    except SourceError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/sources/{source_id}")
+def remove_source(source_id: str):
+    """Delete the app's copy of a drawing; the user's original file is untouched."""
+    try:
+        sources.remove(source_id)
+    except KeyError:
+        raise HTTPException(404, f"No drawing '{source_id}'")
+    return {"result": "deleted"}
 
 
 # ── Running agents ──────────────────────────────────────────────────
@@ -200,11 +251,26 @@ def _finite(value: Any) -> Any:
 
 
 class RunRequest(BaseModel):
-    plan_id: str
+    plan_id: Optional[str] = None
+    source_id: Optional[str] = None
     violations: Optional[List[dict]] = None
 
 
 def _build_inputs(agent: AgentDefinition, req: RunRequest) -> Dict[str, str]:
+    if req.source_id:
+        # A drawing for the parser: tools get its path (DXF, images, PDF); a JSON
+        # drawing is passed as text, as the desktop app did.
+        path = sources.path(req.source_id)
+        if not path:
+            raise HTTPException(404, f"No drawing '{req.source_id}'")
+        if path.lower().endswith(".json"):
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                value = f.read()
+        else:
+            value = path
+        return {inp.name: value for inp in agent.inputs}
+    if not req.plan_id:
+        raise HTTPException(400, "Choose a floor plan (or, for the parser, a drawing) to run on.")
     plan_text = json.dumps(_read_plan(req.plan_id), ensure_ascii=False)
     inputs: Dict[str, str] = {}
     for inp in agent.inputs:
@@ -214,6 +280,43 @@ def _build_inputs(agent: AgentDefinition, req: RunRequest) -> Dict[str, str]:
         elif "plan" in name or inp.type in ("json", "file", "string"):
             inputs[inp.name] = plan_text
     return inputs
+
+
+def _find_plan_dict(payload: Any) -> Optional[Dict[str, Any]]:
+    """The first object that looks like a floor plan (has a rooms list), searching nested JSON."""
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except (json.JSONDecodeError, ValueError):
+            return None
+    if isinstance(payload, dict):
+        if isinstance(payload.get("rooms"), list):
+            return payload
+        for value in payload.values():
+            found = _find_plan_dict(value)
+            if found:
+                return found
+    return None
+
+
+def extract_parsed_plan(
+    tool_results: Dict[str, Any], outputs: Dict[str, Any], source_name: str,
+) -> Dict[str, Any]:
+    """The plan a parser run produced. The DXF parser's exact geometry wins over the
+    model's JSON. The plan is validated; a generic name becomes the drawing's name."""
+    plan, parsed_by = _find_plan_dict(tool_results.get("dxf_parser")), "dxf_parser"
+    if not plan:
+        plan, parsed_by = _find_plan_dict({k: v for k, v in outputs.items() if k != "response"}), "model"
+    if not plan:
+        return {"parsed_plan": None, "parsed_by": None, "parse_error": "The parser produced no floor plan."}
+    plan = dict(plan)
+    if not str(plan.get("name") or "").strip() or plan.get("name") == "DXF Plan":
+        plan["name"] = os.path.splitext(source_name)[0]
+    try:
+        validate_plan(plan)
+    except PlanError as e:
+        return {"parsed_plan": None, "parsed_by": parsed_by, "parse_error": str(e)}
+    return {"parsed_plan": plan, "parsed_by": parsed_by, "parse_error": None}
 
 
 @app.post("/api/agents/{agent_id}/run")
@@ -242,6 +345,8 @@ def run_agent(agent_id: str, req: RunRequest):
                 "tools": list(result.tool_results.keys()),
                 "session_id": None,
             }
+            if req.source_id:
+                payload.update(extract_parsed_plan(result.tool_results, result.outputs, req.source_id))
             if result.success and agent.conversational:
                 conv = ConversationManager(agent, runner().client)
                 conv.initialize(

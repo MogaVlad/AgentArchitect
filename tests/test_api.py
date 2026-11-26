@@ -167,3 +167,81 @@ def test_remove_deletes_user_copies_and_hides_examples():
     assert "example_school" in [p["id"] for p in restored["plans"]] and restored["hidden_examples"] == 0
 
     assert client.delete("/api/plans/does_not_exist").status_code == 404
+
+
+def _sample_dxf_bytes() -> bytes:
+    """A small but real DXF: two labelled rooms, a corridor, two doors and an exit."""
+    import ezdxf
+
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    msp.add_lwpolyline([(0, 0), (10, 0), (10, 8), (0, 8)], close=True, dxfattribs={"layer": "A-ROOM"})
+    msp.add_lwpolyline([(12, 0), (20, 0), (20, 8), (12, 8)], close=True, dxfattribs={"layer": "A-ROOM"})
+    msp.add_lwpolyline([(10, 0), (12, 0), (12, 8), (10, 8)], close=True, dxfattribs={"layer": "A-CORRIDOR"})
+    msp.add_text("Office", dxfattribs={"layer": "A-TEXT"}).set_placement((5, 4))
+    msp.add_text("Meeting", dxfattribs={"layer": "A-TEXT"}).set_placement((16, 4))
+    msp.add_arc((10, 4), 0.45, 0, 90, dxfattribs={"layer": "A-DOOR"})
+    msp.add_arc((12, 4), 0.45, 0, 90, dxfattribs={"layer": "A-DOOR"})
+    block = doc.blocks.new("EXIT")
+    block.add_line((0, 0), (1, 0))
+    msp.add_blockref("EXIT", (0, 4), dxfattribs={"layer": "A-DOOR"})
+    path = os.path.join(tempfile.mkdtemp(), "sample.dxf")
+    doc.saveas(path)
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _b64(data: bytes) -> str:
+    import base64
+
+    return base64.b64encode(data).decode()
+
+
+def test_sources_add_list_remove_and_reject():
+    client, _ = _client()
+    api_app.sources = __import__("api.sources", fromlist=["SourceStore"]).SourceStore(tempfile.mkdtemp())
+    res = client.post("/api/sources", json={"filename": "Ground floor.dxf", "data_base64": _b64(_sample_dxf_bytes())})
+    assert res.status_code == 200, res.text
+    src = res.json()
+    assert src["id"] == "Ground_floor.dxf" and src["format"] == "DXF" and src["size"] > 0
+    assert [s["id"] for s in client.get("/api/sources").json()["sources"]] == ["Ground_floor.dxf"]
+    for filename, data, message in [
+        ("notes.docx", _b64(b"x"), "can't read"),
+        ("empty.png", _b64(b""), "is empty"),
+    ]:
+        bad = client.post("/api/sources", json={"filename": filename, "data_base64": data})
+        assert bad.status_code == 400 and message in bad.json()["detail"], (filename, bad.json())
+    assert client.delete(f"/api/sources/{src['id']}").json() == {"result": "deleted"}
+    assert client.get("/api/sources").json()["sources"] == []
+    assert client.delete("/api/sources/nope.dxf").status_code == 404
+
+
+def test_parse_dxf_then_save_it_as_a_plan():
+    client, _ = _client()
+    api_app.sources = __import__("api.sources", fromlist=["SourceStore"]).SourceStore(tempfile.mkdtemp())
+    src = client.post("/api/sources", json={"filename": "annex.dxf", "data_base64": _b64(_sample_dxf_bytes())}).json()
+
+    statuses, result = _run(client, "floor_plan_parser", source_id=src["id"])
+    assert any(s.startswith("Running tool: dxf_parser") for s in statuses)
+    assert result["success"]
+    # The DXF tool's exact geometry is used, not the model's text, and named after the file.
+    assert result["parsed_by"] == "dxf_parser" and result["parse_error"] is None
+    plan = result["parsed_plan"]
+    assert plan["name"] == "annex"
+    assert sorted(r["name"] for r in plan["rooms"]) == ["Meeting", "Office"]
+    assert len(plan["corridors"]) == 1 and len(plan["exits"]) == 1
+
+    preview = client.post("/api/plans/preview", json={"plan": plan}).json()
+    assert preview["valid"] and set(preview["travel_distances"]) >= {"R1", "R2"}
+    assert client.post("/api/plans/preview", json={"plan": {"rooms": []}}).json()["valid"] is False
+
+    saved = client.post("/api/plans", json={"filename": "annex.json", "content": json.dumps(plan)}).json()
+    assert saved["source"] == "user" and saved["name"] == "annex"
+    assert saved["id"] in [p["id"] for p in client.get("/api/plans").json()["plans"]]
+
+
+def test_run_needs_a_plan_or_drawing():
+    client, _ = _client()
+    res = client.post("/api/agents/egress_validator/run", json={})
+    assert res.status_code == 400
+    assert client.post("/api/agents/floor_plan_parser/run", json={"source_id": "missing.dxf"}).status_code == 404

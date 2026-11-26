@@ -1,5 +1,5 @@
 import { Check, CircleCheck, Info, Loader, Play, RotateCcw, Send, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SEVERITY_ORDER, locationSpaces, severityOf } from '../plan'
 import type { Agent, FloorPlan, RunState, Violation } from '../types'
 import { ruleName, severityLabel, toolList, traceStep, withUnit } from '../wording'
@@ -20,9 +20,19 @@ export interface Chain {
   available: number | null // findings available from the source run, null when it hasn't run
 }
 
+/** For the Floor Plan Parser, which runs on a drawing instead of a floor plan. */
+export interface SourceTarget {
+  picker: ReactNode
+  name: string | null
+  /** Saves the parsed plan as a floor plan; resolves with its name. */
+  onSave: () => Promise<string>
+}
+
 interface Props {
   agent: Agent
   plan: FloorPlan
+  planName: string
+  source: SourceTarget | null
   run: RunState | undefined
   chain: Chain
   selectedFinding: string | null
@@ -126,11 +136,16 @@ function Finding({ v, plan, pressed, onSelect }: { v: Violation; plan: FloorPlan
 }
 
 export default function RunPanel(props: Props) {
-  const { agent, plan, run, chain, selectedFinding, spaceFilter } = props
+  const { agent, plan, run, chain, selectedFinding, spaceFilter, source } = props
   const result = run?.result
   const violations = result?.violations ?? []
   // Agents that find problems open on Findings; agents that build on findings open on their report.
   const findsProblems = !chain.needed && agent.tools.some((t) => t === 'p118_validator' || t === 'structural_checker')
+  // The parser converts drawings; it has no findings to list.
+  const hasFindings = findsProblems || chain.needed
+  const [saved, setSaved] = useState<{ name: string } | { error: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => setSaved(null), [result])
   const [tab, setTab] = useState<Tab>('report')
   const [draft, setDraft] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
@@ -138,6 +153,7 @@ export default function RunPanel(props: Props) {
   // After a run finishes, open the most useful tab for this kind of agent.
   useEffect(() => {
     if (run?.status === 'done') setTab(findsProblems && violations.length ? 'findings' : 'report')
+    else if (!hasFindings) setTab('report')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.status, agent.id])
 
@@ -204,22 +220,44 @@ export default function RunPanel(props: Props) {
           </div>
         )}
 
-        <button className="button primary" onClick={props.onRun} disabled={running || blocked}>
+        {source && <div className="source-row">{source.picker}</div>}
+
+        <button className="button primary" onClick={props.onRun} disabled={running || blocked || (!!source && !source.name)}>
           {running ? <Loader size={17} className="spin" /> : run ? <RotateCcw size={17} /> : <Play size={17} />}
-          {running ? 'Running…' : run ? `Run again on ${shortPlan(plan.name)}` : `Run on ${shortPlan(plan.name)}`}
+          {running
+            ? 'Running…'
+            : source
+              ? source.name
+                ? `${run ? 'Parse again' : 'Parse'} ${source.name}`
+                : 'Add a drawing to parse'
+              : `${run ? 'Run again on' : 'Run on'} ${shortPlan(props.planName)}`}
         </button>
       </div>
 
       <div className="panel-body">
         {!run && (
           <div className="empty">
-            <h3>Nothing run yet on this plan</h3>
-            <p>When you run {agent.name}:</p>
-            <ol>
-              {agent.tools.length > 0 && <li>It measures the plan with {toolList(agent.tools)}.</li>}
-              <li>The model writes a report grounded in those measurements.</li>
-              {agent.conversational && <li>You can ask follow-up questions about the result.</li>}
-            </ol>
+            {source ? (
+              <>
+                <h3>Nothing parsed yet</h3>
+                <p>When you parse a drawing:</p>
+                <ol>
+                  <li>A DXF is read exactly by the DXF parser. PDFs and images are described by the vision model.</li>
+                  <li>The result is drawn on the sheet as a preview.</li>
+                  <li>You can save it as a floor plan for the other agents to review.</li>
+                </ol>
+              </>
+            ) : (
+              <>
+                <h3>Nothing run yet on this plan</h3>
+                <p>When you run {agent.name}:</p>
+                <ol>
+                  {agent.tools.length > 0 && <li>It measures the plan with {toolList(agent.tools)}.</li>}
+                  <li>The model writes a report grounded in those measurements.</li>
+                  {agent.conversational && <li>You can ask follow-up questions about the result.</li>}
+                </ol>
+              </>
+            )}
           </div>
         )}
 
@@ -232,12 +270,64 @@ export default function RunPanel(props: Props) {
           </div>
         )}
 
+        {source && run?.status === 'done' && result && (
+          <div className="parsed">
+            {result.parsed_plan ? (
+              <>
+                <h3>
+                  Read {result.parsed_plan.rooms.length} rooms, {result.parsed_plan.corridors?.length ?? 0} corridors,{' '}
+                  {result.parsed_plan.doors?.length ?? 0} doors and {result.parsed_plan.exits?.length ?? 0} exits
+                </h3>
+                <p>
+                  {result.parsed_by === 'dxf_parser'
+                    ? 'Exact geometry from the DXF file, shown on the sheet.'
+                    : 'Read by the model from the drawing, so check it on the sheet before relying on it.'}
+                </p>
+                {saved && 'name' in saved ? (
+                  <p className="saved" role="status">
+                    <CircleCheck size={16} /> Saved as <b>{saved.name}</b>. It is selected in the Floor plan menu.
+                  </p>
+                ) : (
+                  <button
+                    className="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      setSaving(true)
+                      try {
+                        setSaved({ name: await source.onSave() })
+                      } catch (e) {
+                        setSaved({ error: (e as Error).message })
+                      } finally {
+                        setSaving(false)
+                      }
+                    }}
+                  >
+                    Save as floor plan
+                  </button>
+                )}
+                {saved && 'error' in saved && (
+                  <p className="error-text" role="alert">
+                    {saved.error}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="error-box" role="alert" style={{ margin: 0 }}>
+                <strong>No usable floor plan</strong>
+                {result.parse_error ?? 'The parser produced no floor plan.'}
+              </div>
+            )}
+          </div>
+        )}
+
         {run && result?.success && (
           <>
             <div className="tabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'findings'} onClick={() => setTab('findings')}>
-                Findings<span className="count">{violations.length}</span>
-              </button>
+              {hasFindings && (
+                <button role="tab" aria-selected={tab === 'findings'} onClick={() => setTab('findings')}>
+                  Findings<span className="count">{violations.length}</span>
+                </button>
+              )}
               <button role="tab" aria-selected={tab === 'report'} onClick={() => setTab('report')}>
                 Report
               </button>
@@ -248,7 +338,7 @@ export default function RunPanel(props: Props) {
               )}
             </div>
 
-            {tab === 'findings' && (
+            {tab === 'findings' && hasFindings && (
               <div role="tabpanel">
                 {violations.length === 0 ? (
                   <div className="empty">

@@ -1453,3 +1453,67 @@ details.rules ul {
     display: none;
   }
 }
+
+/* ── Floor Plan Parser: drawing picker, parse result, preview notice ── */
+.source-row {
+  margin-bottom: 12px;
+}
+
+.source-picker {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.source-picker .plan-trigger {
+  min-width: 0;
+  max-width: none;
+  font-size: 15px;
+}
+
+.source-picker .plan-panel {
+  width: 100%;
+}
+
+.parsed {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.parsed h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.parsed p {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+}
+
+.parsed .saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.error-text {
+  margin: 8px 0 0;
+  color: var(--critical);
+}
+
+.sheet-notice {
+  position: absolute;
+  top: 72px;
+  left: 24px;
+  max-width: 60%;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--ink-2);
+  background: var(--sheet);
+  font-size: 13px;
+  color: var(--ink);
+  pointer-events: none;
+}

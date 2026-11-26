@@ -120,6 +120,18 @@ export interface RunResult {
   finished_at: string
   tools: string[]
   session_id: string | null
+  /** Parser runs only: the plan read from the drawing, how it was read, or why none could be used. */
+  parsed_plan?: FloorPlan | null
+  parsed_by?: 'dxf_parser' | 'model' | null
+  parse_error?: string | null
+}
+
+/** A drawing the user added for the Floor Plan Parser. */
+export interface Source {
+  id: string
+  name: string
+  format: string
+  size: number
 }
 
 /** The run whose findings are on the plan, as shown in the title block. */
