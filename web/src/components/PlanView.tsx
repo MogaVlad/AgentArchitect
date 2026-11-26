@@ -135,6 +135,8 @@ export default function PlanView({
     type Group = { x: number; y: number; vertical: boolean; items: Violation[] }
     const groups = new Map<string, Group>()
     const building: Violation[] = []
+    // Findings about spaces that can't be drawn (no outline) are grouped apart, not passed off as building-wide.
+    const offSheet: Violation[] = []
     for (const v of violations) {
       if (v.location.trim().toLowerCase() === 'building') {
         building.push(v)
@@ -159,7 +161,7 @@ export default function PlanView({
         }
       }
       if (!g) {
-        building.push(v)
+        offSheet.push(v)
         continue
       }
       const existing = groups.get(key)
@@ -174,8 +176,19 @@ export default function PlanView({
         else placed.push({ v, x: g.x + (i - (g.items.length - 1) / 2) * gap, y: g.y })
       })
     }
-    building.forEach((v, i) => placed.push({ v, x: bounds.minX + r + i * gap, y: bounds.minY - unit * 1.4 }))
-    return { placed, hasBuilding: building.length > 0 }
+    // One row above the drawing: building-wide findings, then findings that aren't on the drawing.
+    const rowY = bounds.minY - unit * 1.4
+    building.forEach((v, i) => placed.push({ v, x: bounds.minX + r + i * gap, y: rowY }))
+    const buildingLabelX = bounds.minX + r + gap * (building.length - 0.4)
+    const offStart = building.length ? buildingLabelX + unit * 7 : bounds.minX + r
+    offSheet.forEach((v, i) => placed.push({ v, x: offStart + i * gap, y: rowY }))
+    return {
+      placed,
+      hasBuilding: building.length > 0,
+      buildingLabelX,
+      hasOffSheet: offSheet.length > 0,
+      offLabelX: offStart + gap * (offSheet.length - 0.4),
+    }
   }, [plan, violations, spaces, bounds, unit, r, gap])
 
   // ── Pan and zoom ──
@@ -527,14 +540,13 @@ export default function PlanView({
         </g>
 
         {layers.findings && markers.hasBuilding && (
-          <text
-            className="plan-label sub"
-            x={bounds.minX + r + gap * (markers.placed.filter((m) => m.y < bounds.minY).length - 0.4)}
-            y={bounds.minY - unit * 1.1}
-            fontSize={unit * 0.8}
-            style={{ textAnchor: 'start' }}
-          >
+          <text className="plan-label sub" x={markers.buildingLabelX} y={bounds.minY - unit * 1.1} fontSize={unit * 0.8} style={{ textAnchor: 'start' }}>
             Whole building
+          </text>
+        )}
+        {layers.findings && markers.hasOffSheet && (
+          <text className="plan-label sub" x={markers.offLabelX} y={bounds.minY - unit * 1.1} fontSize={unit * 0.8} style={{ textAnchor: 'start' }}>
+            Not on the drawing
           </text>
         )}
 
@@ -560,6 +572,30 @@ export default function PlanView({
           (() => {
             const sev = severityOf(selected)
             const area = findingArea(plan, selected, unit * 2.2)
+            if (!area) {
+              // Nothing to circle: say so, and point at the finding's marker.
+              const names = locationSpaces(plan, selected.location)
+                .map((id) => allSpaces.find((s) => s.id === id))
+                .filter(Boolean)
+                .map((s) => `${s!.name} (${s!.id})`)
+              const where = names.length ? names.join(', ') : selected.location
+              const note = `${selected.id} ${ruleName(selected.rule)}: ${where} isn't on the drawing (no outline in the plan data)`
+              const fs = unit * 0.78
+              const noteW = note.length * fs * 0.5
+              const half = noteW / 2 + fs * 0.4
+              const noteX = Math.max(bounds.minX + half, (bounds.minX + bounds.maxX) / 2)
+              const noteY = bounds.minY - unit * 3.2
+              const mark = markers.placed.find((p) => p.v.id === selected.id)
+              return (
+                <g className={`cloud sev-${sev}`} pointerEvents="none">
+                  {mark && <line className="cloud-leader" x1={mark.x} y1={mark.y - r * 1.4} x2={noteX} y2={noteY + fs * 0.4} />}
+                  <rect className="cloud-note-bg" x={noteX - half} y={noteY - fs * 1.05} width={noteW + fs * 0.8} height={fs * 1.45} />
+                  <text className="cloud-note" x={noteX} y={noteY} fontSize={fs}>
+                    {note}
+                  </text>
+                </g>
+              )
+            }
             const m = unit * 0.6
             const b = { minX: area.minX - m, minY: area.minY - m, maxX: area.maxX + m, maxY: area.maxY + m }
             const figures =
