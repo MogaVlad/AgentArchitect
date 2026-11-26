@@ -4,7 +4,7 @@ import * as api from './api'
 import AgentRail from './components/AgentRail'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
-import type { Agent, PlanDetail, PlanSummary, RunState } from './types'
+import type { Agent, CheckedBy, PlanDetail, PlanSummary, RunState } from './types'
 
 const SOURCE_AGENT = 'egress_validator' // its findings feed the agents that take a violations input
 const MAX_TURNS = 10
@@ -75,7 +75,17 @@ export default function App() {
   }, [agent, sourceRun, sourceAgent])
 
   // The plan shows this agent's findings, or the validator's while this agent hasn't run.
-  const planViolations = run?.result?.violations ?? sourceRun?.result?.violations ?? []
+  // The title block names that same run, so the drawing and its stamp always agree.
+  const shown =
+    run?.status === 'done' && agent
+      ? { result: run.result!, agentName: agent.name }
+      : sourceRun?.status === 'done'
+        ? { result: sourceRun.result!, agentName: sourceAgent?.name ?? SOURCE_AGENT }
+        : null
+  const planViolations = shown?.result.violations ?? []
+  const checked: CheckedBy | null = shown
+    ? { agentName: shown.agentName, finishedAt: shown.result.finished_at, metrics: shown.result.metrics }
+    : null
 
   const update = useCallback((k: string, fn: (r: RunState) => RunState) => {
     setRuns((all) => (all[k] ? { ...all, [k]: fn(all[k]) } : all))
@@ -103,7 +113,17 @@ export default function App() {
           ...r,
           status: 'error',
           finishedAt: Date.now(),
-          result: { success: false, error: String((e as Error).message ?? e), response: '', outputs: {}, violations: [], tools: [], session_id: null },
+          result: {
+            success: false,
+            error: String((e as Error).message ?? e),
+            response: '',
+            outputs: {},
+            violations: [],
+            metrics: null,
+            finished_at: new Date().toISOString(),
+            tools: [],
+            session_id: null,
+          },
         }))
       }
     },
@@ -193,6 +213,7 @@ export default function App() {
             plan={planDetail.plan}
             distances={planDetail.travel_distances}
             violations={planViolations}
+            checked={checked}
             selectedId={selectedFinding}
             selectedSpace={spaceFilter}
             onSelectFinding={(id) => {

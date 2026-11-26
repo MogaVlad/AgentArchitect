@@ -36,6 +36,8 @@ export interface Exit {
 export interface FloorPlan {
   id: string
   name: string
+  /** 0 = ground floor, negative = basement levels. */
+  floor?: number
   rooms: Room[]
   corridors: Corridor[]
   doors: Door[]
@@ -89,14 +91,35 @@ export interface Violation {
   threshold_value?: number
 }
 
+/** Output of the engine's metrics tool for a run's findings. */
+export interface Metrics {
+  total_violations: number
+  critical_count: number
+  major_count: number
+  minor_count: number
+  info_count: number
+  compliance_score: number
+  pass_fail: 'PASS' | 'FAIL'
+}
+
 export interface RunResult {
   success: boolean
   error: string | null
   response: string
   outputs: Record<string, unknown>
   violations: Violation[]
+  metrics: Metrics | null
+  /** ISO timestamp from the server when the run finished. */
+  finished_at: string
   tools: string[]
   session_id: string | null
+}
+
+/** The run whose findings are on the plan, as shown in the title block. */
+export interface CheckedBy {
+  agentName: string
+  finishedAt: string
+  metrics: Metrics | null
 }
 
 export interface ChatMessage {

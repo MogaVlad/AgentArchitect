@@ -85,6 +85,25 @@ export function doorAngle(plan: FloorPlan, door: { position: Point; connects: st
   return (best.angle * 180) / Math.PI
 }
 
+/** On-screen drawing scale as 1 : N, from CSS pixels per plan metre (1 CSS px = 1/96 in = 0.2646 mm). */
+export function screenScale(pxPerMetre: number): number {
+  return Math.round(1000 / (pxPerMetre * (25.4 / 96)))
+}
+
+export function floorLabel(floor: number | undefined): string {
+  if (floor === undefined || floor === null) return 'Not given'
+  if (floor === 0) return 'Ground floor'
+  return floor > 0 ? `Floor ${floor}` : `Basement ${-floor}`
+}
+
+/** dd.mm.yyyy in local time, the format used on Romanian drawings. */
+export function sheetDate(iso: string | undefined): string {
+  const d = new Date(iso ?? '')
+  if (Number.isNaN(d.getTime())) return '–'
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`
+}
+
 export const SEVERITY_ORDER = ['critical', 'major', 'minor', 'info'] as const
 
 export function severityOf(v: Violation): (typeof SEVERITY_ORDER)[number] {

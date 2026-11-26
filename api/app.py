@@ -12,6 +12,7 @@ import queue
 import re
 import threading
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
@@ -205,13 +206,17 @@ def run_agent(agent_id: str, req: RunRequest):
             result = runner().run_agent(
                 agent, inputs, status_callback=lambda m: events.put({"type": "status", "message": m}),
             )
+            violations = extract_violations(result.tool_results, result.outputs, req.violations)
             payload: Dict[str, Any] = {
                 "type": "result",
                 "success": result.success,
                 "error": result.error,
                 "response": result.explanation,
                 "outputs": {k: v for k, v in result.outputs.items() if k != "response"},
-                "violations": extract_violations(result.tool_results, result.outputs, req.violations),
+                "violations": violations,
+                # Score and pass/fail come from the engine's metrics tool, never from the model.
+                "metrics": ToolRegistry().get_tool("metrics")({"violations": violations}),
+                "finished_at": datetime.now(timezone.utc).isoformat(),
                 "tools": list(result.tool_results.keys()),
                 "session_id": None,
             }
@@ -227,7 +232,9 @@ def run_agent(agent_id: str, req: RunRequest):
             events.put(payload)
         except Exception as e:  # surface engine failures to the UI
             events.put({"type": "result", "success": False, "error": str(e), "response": "",
-                        "outputs": {}, "violations": [], "tools": [], "session_id": None})
+                        "outputs": {}, "violations": [], "metrics": None,
+                        "finished_at": datetime.now(timezone.utc).isoformat(),
+                        "tools": [], "session_id": None})
         finally:
             events.put(None)
 
