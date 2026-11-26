@@ -85,8 +85,9 @@ export function doorAngle(plan: FloorPlan, door: { position: Point; connects: st
   return (best.angle * 180) / Math.PI
 }
 
-/** The area a finding is about: its door or exit opening, its rooms/corridors, or the whole plan. */
-export function findingArea(plan: FloorPlan, v: Violation, opening: number): Bounds {
+/** The area a finding is about: its door or exit opening, its rooms/corridors, or the whole plan
+ *  for building-wide findings. Null when it names spaces that have no outline to draw. */
+export function findingArea(plan: FloorPlan, v: Violation, opening: number): Bounds | null {
   const ids = [...v.location.matchAll(ID_RE)].map((m) => m[1])
   for (const id of ids) {
     const o = plan.doors.find((d) => d.id === id) ?? plan.exits.find((e) => e.id === id)
@@ -98,7 +99,7 @@ export function findingArea(plan: FloorPlan, v: Violation, opening: number): Bou
   const polys = locationSpaces(plan, v.location)
     .map((id) => plan.rooms.find((r) => r.id === id)?.polygon ?? plan.corridors.find((c) => c.id === id)?.polygon)
     .filter((p): p is Point[] => !!p && p.length >= 3)
-  if (!polys.length) return planBounds(plan)
+  if (!polys.length) return locationSpaces(plan, v.location).length || ids.length ? null : planBounds(plan)
   const pts = polys.flat()
   return {
     minX: Math.min(...pts.map((p) => p[0])),
