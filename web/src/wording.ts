@@ -8,6 +8,9 @@ const TOOL_NAMES: Record<string, string> = {
   metrics: 'compliance metrics',
   dxf_parser: 'the DXF parser',
   gemini_vision: 'the vision parser',
+  exit_load: 'the exit load check',
+  route_redundancy: 'the blocked route check',
+  room_schedule: 'the room schedule',
 }
 
 const RULE_NAMES: Record<string, string> = {
@@ -16,6 +19,7 @@ const RULE_NAMES: Record<string, string> = {
   door_width: 'Door too narrow',
   corridor_width: 'Corridor too narrow',
   exit_capacity: 'Exit capacity',
+  exit_load: 'Exit overloaded',
   exit_count: 'Too few exits',
   room_exit_count: 'Too few exits from room',
   emergency_lighting: 'Emergency lighting missing',
@@ -38,6 +42,7 @@ const RULE_UNITS: Record<string, string> = {
   corridor_width: 'm',
   borderline_corridor_width: 'm',
   exit_capacity: 'people',
+  exit_load: 'people',
   exit_count: 'exits',
 }
 

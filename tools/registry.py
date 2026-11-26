@@ -28,6 +28,9 @@ class ToolRegistry:
         from tools.structural_checker import detect_blocked_rooms, detect_dead_ends, detect_anomalies
         from tools.metrics import compute_metrics
         from tools.dxf_parser import extract_entities, build_floor_plan
+        from tools.exit_load import compute_exit_load
+        from tools.route_redundancy import check_route_redundancy
+        from tools.room_schedule import build_room_schedule
 
         def structural_check_all(inputs):
             """Combined structural checker — runs all three sub-checks."""
@@ -135,6 +138,33 @@ class ToolRegistry:
             "DXF path",
             "FloorPlan JSON",
             parse_dxf,
+        )
+        self.register_tool(
+            "exit_load",
+            "Exit Load",
+            "Sends each room's occupants to their nearest exit and checks every exit's load against its "
+            "width (80 people per metre, P118 Art. 3.6.9)",
+            "FloorPlan",
+            "Load per exit, List[Violation]",
+            compute_exit_load,
+        )
+        self.register_tool(
+            "route_redundancy",
+            "Blocked Route Check",
+            "Blocks each corridor, exit and shared door in turn and lists the rooms that would lose every "
+            "way out",
+            "FloorPlan",
+            "Single points of failure",
+            check_route_redundancy,
+        )
+        self.register_tool(
+            "room_schedule",
+            "Room Schedule",
+            "Measures every space from its outline, compares it with the declared area and totals area "
+            "and people per floor and room type",
+            "FloorPlan",
+            "Area schedule",
+            build_room_schedule,
         )
 
     def register_tool(
