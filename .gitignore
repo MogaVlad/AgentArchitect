@@ -12,3 +12,5 @@ user_agents/*.json
 *.dxf
 user_plans/*.json
 !user_plans/.gitkeep
+user_sources/*
+!user_sources/.gitkeep

@@ -41,7 +41,7 @@ class ToolRegistry:
             return results
 
         def gemini_vision_parse(inputs):
-            """Parse a floor plan image using Gemini Vision."""
+            """Parse a floor plan image or PDF using Gemini Vision."""
             import os
             from llm.gemini_client import GeminiClient
 
@@ -49,12 +49,13 @@ class ToolRegistry:
             if not image_path or not os.path.isfile(image_path):
                 return {"error": f"Image not found: {image_path}"}
             lower = image_path.lower()
-            if not lower.endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif")):
+            is_pdf = lower.endswith(".pdf")
+            if not is_pdf and not lower.endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif")):
                 return {"skipped": "Non-image input provided; gemini_vision not applicable."}
 
             client = GeminiClient()
             prompt = (
-                "Analyze this floor plan image. Identify and list:\n"
+                f"Analyze this floor plan {'document' if is_pdf else 'image'}. Identify and list:\n"
                 "1. All rooms with their type, approximate dimensions, and estimated area\n"
                 "2. All corridors with approximate width and length\n"
                 "3. All doors and what spaces they connect\n"
@@ -63,7 +64,10 @@ class ToolRegistry:
                 "6. Any unusual or ambiguous features\n"
                 "Be precise about spatial relationships and measurements."
             )
-            result = client.parse_image(image_path, prompt)
+            if is_pdf:
+                result = client.parse_document(image_path, prompt, mime_type="application/pdf")
+            else:
+                result = client.parse_image(image_path, prompt)
             return {"vision_analysis": result}
 
         def parse_dxf(inputs):

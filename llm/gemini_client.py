@@ -225,6 +225,34 @@ class GeminiClient:
 
     # ── Vision mode ─────────────────────────────────────────────────
 
+    def parse_document(
+        self,
+        path: str,
+        prompt: str,
+        mime_type: str = "application/pdf",
+        status_callback: Optional[Callable[[str], None]] = None,
+        timeout_seconds: Optional[int] = None,
+    ) -> str:
+        """Send a whole document (e.g. a PDF floor plan) to the vision model as inline data."""
+        self._ensure_init()
+        if not self._client:
+            return "[Error: Gemini Vision not initialized.]"
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            return self._call_with_retry(
+                self._client.models.generate_content,
+                model=self.VISION_MODEL or self.MODEL,
+                contents=[prompt, types.Part.from_bytes(data=data, mime_type=mime_type)],
+                timeout_seconds=timeout_seconds or self.VISION_TIMEOUT_SECONDS,
+                status_callback=status_callback,
+                config=types.GenerateContentConfig(temperature=0.3, max_output_tokens=4096),
+            )
+        except FileNotFoundError:
+            return f"[Error: Document not found: {path}]"
+        except Exception as e:
+            return f"[Error: {e}]"
+
     def parse_image(
         self,
         image_path: str,

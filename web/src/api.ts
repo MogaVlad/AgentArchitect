@@ -1,4 +1,4 @@
-import type { Agent, PlanDetail, PlanList, PlanSummary, RunResult, Violation } from './types'
+import type { Agent, FloorPlan, PlanDetail, PlanList, PlanSummary, RunResult, Source, Violation } from './types'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -32,17 +32,49 @@ export const removePlan = (id: string) =>
 export const restoreExamples = () => fetch('/api/plans/restore-examples', { method: 'POST' }).then((r) => json<PlanList>(r))
 export const getPlan = (id: string) => fetch(`/api/plans/${id}`).then((r) => json<PlanDetail>(r))
 
+/** Checks a plan that isn't saved yet and measures its travel distances. */
+export const previewPlan = (plan: FloorPlan) =>
+  fetch('/api/plans/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ plan }),
+  }).then((r) => json<{ valid: boolean; error: string | null; travel_distances: Record<string, number | null> }>(r))
+
+// ── Drawings for the Floor Plan Parser ──
+
+export const getSources = () => fetch('/api/sources').then((r) => json<{ sources: Source[] }>(r))
+
+async function toBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
+export const addSource = async (file: File) =>
+  fetch('/api/sources', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: file.name, data_base64: await toBase64(file) }),
+  }).then((r) => json<Source>(r))
+
+export const removeSource = (id: string) =>
+  fetch(`/api/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json<{ result: string }>(r))
+
+/** What an agent runs on: a floor plan, or (for the parser) a drawing. */
+export type RunTarget = { plan_id: string } | { source_id: string }
+
 /** Runs an agent; calls onStatus for each step, resolves with the final result. */
 export async function runAgent(
   agentId: string,
-  planId: string,
+  target: RunTarget,
   violations: Violation[] | null,
   onStatus: (message: string) => void,
 ): Promise<RunResult> {
   const res = await fetch(`/api/agents/${agentId}/run`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ plan_id: planId, violations }),
+    body: JSON.stringify({ ...target, violations }),
   })
   if (!res.ok || !res.body) await json(res)
 

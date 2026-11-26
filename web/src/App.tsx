@@ -3,14 +3,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from './api'
 import AgentRail from './components/AgentRail'
 import PlanPicker from './components/PlanPicker'
+import SourcePicker from './components/SourcePicker'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
-import type { Agent, CheckedBy, PlanDetail, PlanSummary, RunState } from './types'
+import type { Agent, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
 
 const SOURCE_AGENT = 'egress_validator' // its findings feed the agents that take a violations input
+const PARSER = 'floor_plan_parser' // runs on a drawing (DXF, PDF, image, JSON) instead of a floor plan
 const MAX_TURNS = 10
 
 type Theme = 'blueprint' | 'drafting'
+
+const EMPTY_PLAN = { id: '', name: '', rooms: [], corridors: [], doors: [], exits: [] }
 
 function Brand() {
   return (
@@ -33,7 +37,10 @@ export default function App() {
   const [planId, setPlanId] = useState<string | null>(() => localStorage.getItem('aa-plan'))
   const [planDetail, setPlanDetail] = useState<PlanDetail | null>(null)
   const [agentId, setAgentId] = useState<string>('egress_validator')
-  const [runs, setRuns] = useState<Record<string, RunState>>({}) // key: `${planId}:${agentId}`
+  const [runs, setRuns] = useState<Record<string, RunState>>({}) // key: runKey(agentId)
+  const [sources, setSources] = useState<Source[]>([])
+  const [sourceId, setSourceId] = useState<string | null>(() => localStorage.getItem('aa-source'))
+  const [preview, setPreview] = useState<PlanDetail | null>(null)
   const [selectedFinding, setSelectedFinding] = useState<string | null>(null)
   const [spaceFilter, setSpaceFilter] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -45,13 +52,15 @@ export default function App() {
 
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    Promise.all([api.getPlans(), api.getAgents()])
-      .then(([p, a]) => {
+    Promise.all([api.getPlans(), api.getAgents(), api.getSources()])
+      .then(([p, a, src]) => {
         setLoadError(null)
         setPlans(p.plans)
         setHiddenExamples(p.hidden_examples)
         setAgents(a)
         setPlanId((current) => (current && p.plans.some((x) => x.id === current) ? current : p.plans[0]?.id ?? null))
+        setSources(src.sources)
+        setSourceId((current) => (current && src.sources.some((x) => x.id === current) ? current : src.sources[0]?.id ?? null))
       })
       .catch((e) => setLoadError(String(e.message ?? e)))
   }, [attempt])
@@ -96,7 +105,34 @@ export default function App() {
     await refreshPlans()
   }
 
-  const key = (a: string) => `${planId}:${a}`
+  // ── Drawings for the parser: add, remove ──
+  useEffect(() => {
+    if (sourceId) localStorage.setItem('aa-source', sourceId)
+  }, [sourceId])
+
+  const refreshSources = async (select?: string) => {
+    const { sources: list } = await api.getSources()
+    setSources(list)
+    setSourceId((current) => {
+      const want = select ?? current
+      return want && list.some((x) => x.id === want) ? want : list[0]?.id ?? null
+    })
+  }
+
+  const addSourceFile = async (file: File) => {
+    const added = await api.addSource(file)
+    await refreshSources(added.id)
+  }
+
+  const removeSourceEntry = async (source: Source) => {
+    await api.removeSource(source.id)
+    setRuns((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(`source:${source.id}:`))))
+    await refreshSources()
+  }
+
+  // The parser's runs belong to a drawing; every other agent's runs belong to a floor plan.
+  const runKey = (agentId: string) => (agentId === PARSER ? `source:${sourceId}:${PARSER}` : `${planId}:${agentId}`)
+  const key = runKey
   const agent = agents.find((a) => a.id === agentId) ?? agents[0]
   const run = agent ? runs[key(agent.id)] : undefined
   const sourceRun = runs[key(SOURCE_AGENT)]
@@ -110,8 +146,9 @@ export default function App() {
 
   // The plan shows this agent's findings, or the validator's while this agent hasn't run.
   // The title block names that same run, so the drawing and its stamp always agree.
+  // The parser doesn't review floor plans, so its runs never stamp the title block.
   const shown =
-    run?.status === 'done' && agent
+    run?.status === 'done' && agent && agent.id !== PARSER
       ? { result: run.result!, agentName: agent.name }
       : sourceRun?.status === 'done'
         ? { result: sourceRun.result!, agentName: sourceAgent?.name ?? SOURCE_AGENT }
@@ -127,8 +164,9 @@ export default function App() {
 
   const startRun = useCallback(
     async (target: Agent) => {
-      if (!planId) return
-      const k = `${planId}:${target.id}`
+      const isParser = target.id === PARSER
+      if (isParser ? !sourceId : !planId) return
+      const k = isParser ? `source:${sourceId}:${PARSER}` : `${planId}:${target.id}`
       const needsFindings = target.id !== SOURCE_AGENT && target.inputs.some((i) => /violation/i.test(i.name))
       const findings = needsFindings ? runs[`${planId}:${SOURCE_AGENT}`]?.result?.violations ?? [] : null
       setSelectedFinding(null)
@@ -138,7 +176,8 @@ export default function App() {
         [k]: { status: 'running', trace: [], startedAt: Date.now(), messages: [], sending: false, turnsLeft: MAX_TURNS },
       }))
       try {
-        const result = await api.runAgent(target.id, planId, findings, (m) =>
+        const runTarget: api.RunTarget = isParser ? { source_id: sourceId! } : { plan_id: planId! }
+        const result = await api.runAgent(target.id, runTarget, findings, (m) =>
           update(k, (r) => ({ ...r, trace: [...r.trace, m] })),
         )
         update(k, (r) => ({ ...r, status: result.success ? 'done' : 'error', result, finishedAt: Date.now() }))
@@ -161,8 +200,35 @@ export default function App() {
         }))
       }
     },
-    [planId, runs, update],
+    [planId, sourceId, runs, update],
   )
+
+  // ── Parser output: preview it on the sheet, save it as a floor plan ──
+  const parserRun = runs[`source:${sourceId}:${PARSER}`]
+  const parsedPlan = parserRun?.status === 'done' ? parserRun.result?.parsed_plan ?? null : null
+  const showingPreview = agent?.id === PARSER && !!parsedPlan
+  useEffect(() => {
+    if (!parsedPlan) {
+      setPreview(null)
+      return
+    }
+    let stale = false
+    api
+      .previewPlan(parsedPlan)
+      .then((p) => !stale && setPreview({ id: `preview:${sourceId}:${parserRun?.result?.finished_at}`, plan: parsedPlan, travel_distances: p.travel_distances }))
+      .catch(() => !stale && setPreview({ id: `preview:${sourceId}`, plan: parsedPlan, travel_distances: {} }))
+    return () => {
+      stale = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parsedPlan])
+
+  const saveParsedPlan = async (): Promise<string> => {
+    if (!parsedPlan) throw new Error('There is no parsed plan to save.')
+    const added = await api.addPlan(`${parsedPlan.name}.json`, JSON.stringify(parsedPlan))
+    await refreshPlans(added.id)
+    return added.name
+  }
 
   const sendFollowup = async (text: string) => {
     if (!agent || !run?.result?.session_id) return
@@ -240,7 +306,20 @@ export default function App() {
           onSelect={selectAgent}
         />
 
-        {planDetail ? (
+        {showingPreview && preview ? (
+          <PlanView
+            key={preview.id}
+            plan={preview.plan}
+            distances={preview.travel_distances}
+            violations={[]}
+            checked={null}
+            notice={`Preview of the plan read from ${sources.find((x) => x.id === sourceId)?.name ?? 'the drawing'}. It isn't saved yet.`}
+            selectedId={null}
+            selectedSpace={spaceFilter}
+            onSelectFinding={() => {}}
+            onSelectSpace={(id) => setSpaceFilter(id === spaceFilter ? null : id)}
+          />
+        ) : planDetail ? (
           <PlanView
             key={planDetail.id}
             plan={planDetail.plan}
@@ -269,10 +348,28 @@ export default function App() {
           <div className="sheet" aria-busy="true" />
         )}
 
-        {agent && planDetail ? (
+        {agent && (planDetail || agent.id === PARSER) ? (
           <RunPanel
             agent={agent}
-            plan={planDetail.plan}
+            plan={planDetail?.plan ?? preview?.plan ?? EMPTY_PLAN}
+            planName={planDetail?.plan.name ?? ''}
+            source={
+              agent.id === PARSER
+                ? {
+                    picker: (
+                      <SourcePicker
+                        sources={sources}
+                        selectedId={sourceId}
+                        onSelect={setSourceId}
+                        onAdd={addSourceFile}
+                        onRemove={removeSourceEntry}
+                      />
+                    ),
+                    name: sources.find((x) => x.id === sourceId)?.name ?? null,
+                    onSave: saveParsedPlan,
+                  }
+                : null
+            }
             run={run}
             chain={chain}
             selectedFinding={selectedFinding}

@@ -693,6 +693,39 @@ def test_gemma_followup_keeps_system_prompt():
     print("PASS: test_gemma_followup_keeps_system_prompt")
 
 
+def test_vision_tool_sends_pdf_as_a_document():
+    """PDF drawings go to the vision model as inline PDF data (no API call: the client is faked)."""
+    import tempfile
+    from unittest import mock
+
+    captured = {}
+
+    class _Models:
+        def generate_content(self, model, contents, config):
+            captured["model"] = model
+            captured["contents"] = contents
+            return type("R", (), {"text": "Two rooms and one exit."})()
+
+    pdf = os.path.join(tempfile.mkdtemp(), "plan.pdf")
+    with open(pdf, "wb") as f:
+        f.write(b"%PDF-1.4 minimal test document")
+
+    def fake_init(self):
+        self._client = type("C", (), {"models": _Models()})()
+        self._initialized = True
+
+    with mock.patch.object(GeminiClient, "_ensure_init", fake_init):
+        out = ToolRegistry().get_tool("gemini_vision")({"floor_plan": pdf})
+
+    assert out == {"vision_analysis": "Two rooms and one exit."}
+    assert captured["model"] == GeminiClient.VISION_MODEL
+    prompt, part = captured["contents"]
+    assert "floor plan document" in prompt
+    assert part.inline_data.mime_type == "application/pdf"
+    assert part.inline_data.data.startswith(b"%PDF")
+    print("PASS: test_vision_tool_sends_pdf_as_a_document")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("Phase 2 Engine + Tools Integration Tests")
