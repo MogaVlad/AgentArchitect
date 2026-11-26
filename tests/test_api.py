@@ -26,6 +26,10 @@ class _FakeClient:
     def send_prompt(self, prompt_text, status_callback=None, timeout_seconds=None):
         return "YES"
 
+    def send_with_template(self, template_path, data, extra_data=None, status_callback=None, timeout_seconds=None):
+        self.calls.append({"template": template_path, "data": data})
+        return "The building looks mostly fine."
+
 
 def _client():
     fake = _FakeClient()
@@ -245,3 +249,36 @@ def test_run_needs_a_plan_or_drawing():
     res = client.post("/api/agents/egress_validator/run", json={})
     assert res.status_code == 400
     assert client.post("/api/agents/floor_plan_parser/run", json={"source_id": "missing.dxf"}).status_code == 404
+
+
+def test_templates_and_comparisons():
+    client, _ = _client()
+    templates = client.get("/api/templates").json()
+    assert [t["name"] for t in templates] == [
+        "v1_check_egress", "v1_diagnose_issues", "v1_parse_floor_plan", "v1_propose_fixes",
+    ]
+    assert templates[0]["title"] == "Egress Compliance Check"
+    one = client.get("/api/templates/v1_check_egress").json()
+    assert "{{DATA}}" in one["text"]
+    assert client.get("/api/templates/nope").status_code == 404
+
+    assert client.post("/api/templates/v1_check_egress/run", json={"data": "  "}).status_code == 400
+    ran = client.post("/api/templates/v1_check_egress/run", json={"data": "Office, one exit."}).json()
+    assert ran["failed"] is False and ran["response"]
+
+    pairs = client.get("/api/comparisons").json()
+    assert [p["agent"]["id"] for p in pairs] == [
+        "floor_plan_parser", "egress_validator", "evacuation_diagnoser", "exit_placement_advisor",
+    ]
+    assert all(len(p["changes"]) == 4 and p["template"]["text"] for p in pairs)
+
+
+def test_built_ui_route_serves_only_its_own_files():
+    client, _ = _client()
+    if not os.path.isdir(api_app.WEB_DIST):
+        return  # the catch-all route exists only when web/dist is built
+    assert client.get("/api/does-not-exist").status_code == 404
+    # A path escaping the build folder falls back to the UI page instead of reading the file.
+    res = client.get("/..%2F..%2Fapi%2Fapp.py")
+    assert res.status_code == 200 and "<!doctype html>" in res.text.lower()
+    assert "FastAPI" not in res.text

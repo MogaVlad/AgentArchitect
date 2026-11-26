@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SEVERITY_ORDER, locationSpaces, severityOf } from '../plan'
 import type { Agent, FloorPlan, RunState, Violation } from '../types'
 import { ruleName, severityLabel, toolList, traceStep, withUnit } from '../wording'
+import AgentDefinitionDialog from './AgentDefinition'
 import Markdown from './Markdown'
 import { SeverityIcon } from './SeverityShape'
 
@@ -143,6 +144,7 @@ export default function RunPanel(props: Props) {
   const findsProblems = !chain.needed && agent.tools.some((t) => t === 'p118_validator' || t === 'structural_checker')
   // The parser converts drawings; it has no findings to list.
   const hasFindings = findsProblems || chain.needed
+  const [showDefinition, setShowDefinition] = useState(false)
   const [saved, setSaved] = useState<{ name: string } | { error: string } | null>(null)
   const [saving, setSaving] = useState(false)
   useEffect(() => setSaved(null), [result])
@@ -189,16 +191,22 @@ export default function RunPanel(props: Props) {
         <h2>{agent.name}</h2>
         <p className="goal">{agent.goal}</p>
         {agent.tools.length > 0 && <p className="uses">Uses {toolList(agent.tools)}.</p>}
-        {agent.constraints.length > 0 && (
-          <details className="rules">
-            <summary>Rules it follows ({agent.constraints.length})</summary>
-            <ul>
-              {agent.constraints.map((c, i) => (
-                <li key={i}>{c}</li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <div className="head-links">
+          {agent.constraints.length > 0 && (
+            <details className="rules">
+              <summary>Rules it follows ({agent.constraints.length})</summary>
+              <ul>
+                {agent.constraints.map((c, i) => (
+                  <li key={i}>{c}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <button className="quiet-link" onClick={() => setShowDefinition(true)}>
+            View definition
+          </button>
+        </div>
+        {showDefinition && <AgentDefinitionDialog agent={agent} onClose={() => setShowDefinition(false)} />}
 
         {chain.needed && (
           <div className={`needs${blocked ? '' : ' ready'}`}>

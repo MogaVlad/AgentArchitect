@@ -1,0 +1,42 @@
+[
+  {
+    "agent_id": "floor_plan_parser",
+    "template": "v1_parse_floor_plan",
+    "changes": [
+      "Structured I/O: Legacy pastes raw image data into a prompt. Agent defines a typed 'image' input and produces a JSON floor plan schema as output.",
+      "Tool access: Agent uses Gemini Vision API as a registered tool — the prompt has no tool concept.",
+      "Conversation: Agent proactively flags ambiguous features (unusual room shapes) and asks for clarification. Legacy gives a one-shot answer.",
+      "Reusability: Anyone can run the Floor Plan Parser agent without knowing how the prompt works."
+    ]
+  },
+  {
+    "agent_id": "egress_validator",
+    "template": "v1_check_egress",
+    "changes": [
+      "Structured I/O: Legacy expects pasted JSON in a text prompt. Agent declares a typed 'json' input field and outputs a structured violation list.",
+      "Tool access: Agent calls P118 Validator and Pathfinding tools for real calculations. Legacy relies on the LLM to guess distances and rules.",
+      "Constraints: Agent explicitly lists P118 rules (30m travel, 1.4m corridors, min 2 exits). Legacy buries them in prose instructions.",
+      "Reusability: The Egress Validator agent can be re-run on any floor plan without modifying the prompt."
+    ]
+  },
+  {
+    "agent_id": "evacuation_diagnoser",
+    "template": "v1_diagnose_issues",
+    "changes": [
+      "Structured I/O: Legacy returns free-form text explanation. Agent produces ranked diagnoses with severity and impact scores.",
+      "Conversation: Agent can answer follow-up questions about specific violations. Legacy requires re-sending the entire prompt.",
+      "Scope boundaries: Agent redirects validation questions to the Egress Validator agent instead of guessing.",
+      "Constraints: Agent uses severity ranking rules to prioritize which violations to explain first."
+    ]
+  },
+  {
+    "agent_id": "exit_placement_advisor",
+    "template": "v1_propose_fixes",
+    "changes": [
+      "Structured I/O: Legacy gives text suggestions. Agent produces ranked fix proposals with justification and effort estimates.",
+      "Tool access: Agent calls Pathfinding and P118 Validator to verify that proposed fixes actually resolve violations. Legacy cannot verify.",
+      "Conversation: Agent handles pushback ('Can't add a south exit') and offers alternatives. Legacy is one-shot.",
+      "Constraints: Agent respects building constraints and checks proposals against P118 rules before suggesting them."
+    ]
+  }
+]

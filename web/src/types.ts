@@ -81,6 +81,7 @@ export interface Agent {
   constraints: string[]
   tools: string[]
   conversational: boolean
+  conversation_guidelines?: string
   builtin: boolean
   pipeline_step: number | null
 }
@@ -156,4 +157,17 @@ export interface RunState {
   messages: ChatMessage[]
   sending: boolean
   turnsLeft: number
+}
+
+/** A plain prompt template (legacy prompting): fill in data, send once, get raw text. */
+export interface Template {
+  name: string
+  title: string
+}
+
+/** A built-in agent next to the prompt template that does the same job. */
+export interface Comparison {
+  agent: Agent
+  template: { name: string; text: string }
+  changes: string[]
 }
