@@ -336,3 +336,63 @@ def test_create_agent_rejects_incomplete_or_off_topic_agents():
         res = client.post("/api/agents", json=body)
         assert res.status_code == 400 and message in res.json()["detail"], (message, res.json())
     assert os.listdir(api_app.USER_AGENTS_DIR) == []
+
+
+RAW_ERRORS = {
+    "model_unavailable": "[Error: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemma-3-27b-it is not found for API version v1beta, or is not supported for generateContent.', 'status': 'NOT_FOUND'}}]",
+    "bad_key": "[Error: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'INVALID_ARGUMENT', 'details': [{'reason': 'API_KEY_INVALID'}]}}]",
+    "rate_limited": "[Error: API failed after 3 retries. Last error: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota.'}}]",
+    "timeout": "[Error: Timeout after 30s]",
+    "no_key": "[Error: Gemini not initialized. Check API key.]",
+    "offline": "[Error: [Errno 11001] getaddrinfo failed]",
+    "service_error": "[Error: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'The model is overloaded.'}}]",
+    "unknown": "[Error: something odd happened]",
+}
+
+
+def test_model_errors_become_plain_explanations():
+    from api.model_errors import describe_model_error, redact
+
+    for kind, raw in RAW_ERRORS.items():
+        d = describe_model_error(raw, "gemma-3-27b-it")
+        assert d["kind"] == kind, (kind, d)
+        assert d["title"] and d["detail"] and d["fix"]
+        # Nothing from the raw error is passed through.
+        for fragment in ("{", "NOT_FOUND", "INVALID_ARGUMENT", "Errno", "v1beta", "[Error"):
+            assert fragment not in " ".join(d.values()), (kind, fragment)
+    assert "gemma-3-27b-it" in describe_model_error(RAW_ERRORS["model_unavailable"], "gemma-3-27b-it")["detail"]
+    assert "AIza" not in redact("bad key AIzaSyA1234567890abcdefghijklmnopqrstu was sent")
+
+
+class _FailingClient(_FakeClient):
+    def __init__(self, raw):
+        super().__init__()
+        self.raw = raw
+
+    def send_with_context(self, *a, **k):
+        return self.raw
+
+
+def test_cached_answer_is_flagged_with_a_plain_reason():
+    client, _ = _client()
+    api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["model_unavailable"]))
+    res = client.post("/api/agents/egress_validator/run", json={"plan_id": "example_office"})
+    result = json.loads(res.text.splitlines()[-1])
+    # A saved answer exists for the example office: the run succeeds, flagged as cached.
+    assert result["success"] and result["cached"] is True
+    assert result["model_issue"]["kind"] == "model_unavailable"
+    assert "NOT_FOUND" not in res.text and "v1beta" not in res.text
+    # Findings still come from the tools, measured now.
+    assert "V001" in {v["id"] for v in result["violations"]}
+
+
+def test_failed_run_without_saved_answer_explains_plainly():
+    client, _ = _client()
+    api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["bad_key"]))
+    added = client.post("/api/plans", json={"filename": "x.json", "content": _office_json(name="Unseen Plan")}).json()
+    res = client.post("/api/agents/egress_validator/run", json={"plan_id": added["id"]})
+    result = json.loads(res.text.splitlines()[-1])
+    assert result["success"] is False and result["cached"] is False
+    assert result["model_issue"]["kind"] == "bad_key"
+    assert result["error"].startswith("The API key was refused.")
+    assert "INVALID_ARGUMENT" not in res.text
