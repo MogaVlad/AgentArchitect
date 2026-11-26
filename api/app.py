@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 import config
 from engine.conversation import ConversationManager
-from engine.prompt_builder import PromptBuilder
+from engine.prompt_builder import PromptBuilder, validate_domain_relevance
 from engine.runner import AgentRunner
 from models.agent_definition import AgentDefinition
 from tools.registry import ToolRegistry
@@ -78,6 +78,125 @@ def _get_agent(agent_id: str) -> AgentDefinition:
 @app.get("/api/agents")
 def list_agents():
     return _load_agents()
+
+
+@app.get("/api/tools")
+def list_tools():
+    reg = ToolRegistry()
+    out = []
+    for key in reg.list_tool_names():
+        info = reg.get_tool_info(key)
+        out.append({"id": key, "name": info.name, "description": info.description})
+    return out
+
+
+INPUT_TYPES = ["string", "number", "boolean", "image", "json"]
+OUTPUT_TYPES = ["string", "number", "boolean", "array", "object", "json", "text"]
+
+
+class AgentField(BaseModel):
+    name: str
+    type: str
+    description: str = ""
+    required: bool = True
+
+
+class NewAgentRequest(BaseModel):
+    name: str
+    category: str = "Custom"
+    goal: str
+    conversation_guidelines: str
+    inputs: List[AgentField]
+    constraints: List[str] = []
+    outputs: List[AgentField] = []
+    tools: List[str] = []
+
+
+def _agent_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:60]
+
+
+@app.post("/api/agents")
+def create_agent(req: NewAgentRequest):
+    """Save a user-built agent to user_agents/, with the desktop builder's checks."""
+    name = req.name.strip()
+    goal = req.goal.strip()
+    instructions = req.conversation_guidelines.strip()
+    inputs = [i for i in req.inputs if i.name.strip()]
+    outputs = [o for o in req.outputs if o.name.strip()]
+    constraints = [c.strip() for c in req.constraints if c.strip()]
+    errors = []
+    if not name:
+        errors.append("Give the agent a name.")
+    if not goal:
+        errors.append("Describe what the agent does.")
+    if not instructions:
+        errors.append("Write the instructions for the model.")
+    if not inputs:
+        errors.append("Add at least one input.")
+    for i in inputs:
+        if i.type not in INPUT_TYPES:
+            errors.append(f"Input \"{i.name}\" has an unknown type \"{i.type}\".")
+    for o in outputs:
+        if o.type not in OUTPUT_TYPES:
+            errors.append(f"Output \"{o.name}\" has an unknown type \"{o.type}\".")
+    known = set(ToolRegistry().list_tool_names())
+    for t in req.tools:
+        if t not in known:
+            errors.append(f"There is no tool called \"{t}\".")
+    agent_id = _agent_slug(name)
+    if name and not agent_id:
+        errors.append("Use letters or numbers in the name.")
+    if agent_id and any(a["id"] == agent_id for a in _load_agents()):
+        errors.append(f"An agent called \"{name}\" already exists. Choose another name.")
+    if name and goal and not errors:
+        ok, reason = validate_domain_relevance(name, goal, constraints)
+        if not ok:
+            errors.append(reason)
+    if errors:
+        raise HTTPException(400, " ".join(errors))
+
+    data = {
+        "id": agent_id,
+        "name": name,
+        "category": req.category.strip() or "Custom",
+        "goal": goal,
+        "conversation_guidelines": instructions,
+        "inputs": [{"name": i.name.strip(), "type": i.type, "description": i.description.strip(), "required": i.required}
+                   for i in inputs],
+        "constraints": constraints,
+        "outputs": [{"name": o.name.strip(), "type": o.type, "description": o.description.strip()} for o in outputs],
+        "tools": list(dict.fromkeys(req.tools)),
+        "conversational": True,
+    }
+    os.makedirs(USER_AGENTS_DIR, exist_ok=True)
+    with open(os.path.join(USER_AGENTS_DIR, f"{agent_id}.json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    return next(a for a in _load_agents() if a["id"] == agent_id)
+
+
+@app.delete("/api/agents/{agent_id}")
+def delete_agent(agent_id: str):
+    """Delete an agent the user built. Built-in agents can't be deleted."""
+    for directory in (USER_AGENTS_DIR,):
+        if not os.path.isdir(directory):
+            continue
+        for fname in os.listdir(directory):
+            if not fname.endswith(".json"):
+                continue
+            path = os.path.join(directory, fname)
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    found = json.load(f).get("id") == agent_id
+            except (OSError, json.JSONDecodeError):
+                continue
+            if found:
+                # Removed after the file is closed (Windows can't delete an open file).
+                os.remove(path)
+                return {"result": "deleted"}
+    if any(a["id"] == agent_id for a in _load_agents()):
+        raise HTTPException(400, "Built-in agents can't be deleted.")
+    raise HTTPException(404, f"No agent with id '{agent_id}'")
 
 
 # ── Floor plans ─────────────────────────────────────────────────────

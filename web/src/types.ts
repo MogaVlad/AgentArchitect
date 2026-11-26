@@ -171,3 +171,22 @@ export interface Comparison {
   template: { name: string; text: string }
   changes: string[]
 }
+
+/** A tool an agent can be given, from the engine's tool registry. */
+export interface ToolInfo {
+  id: string
+  name: string
+  description: string
+}
+
+/** What the agent builder sends to create an agent. */
+export interface NewAgent {
+  name: string
+  category: string
+  goal: string
+  conversation_guidelines: string
+  inputs: { name: string; type: string; description: string; required: boolean }[]
+  constraints: string[]
+  outputs: { name: string; type: string; description: string }[]
+  tools: string[]
+}

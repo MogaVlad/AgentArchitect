@@ -1,4 +1,4 @@
-import type { Agent, Comparison, FloorPlan, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, Violation } from './types'
+import type { Agent, Comparison, FloorPlan, NewAgent, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, ToolInfo, Violation } from './types'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -122,3 +122,18 @@ export const runTemplate = (name: string, data: string) =>
   }).then((r) => json<{ response: string; failed: boolean }>(r))
 
 export const getComparisons = () => fetch('/api/comparisons').then((r) => json<Comparison[]>(r))
+
+// ── Agent builder ──
+
+export const getTools = () => fetch('/api/tools').then((r) => json<ToolInfo[]>(r))
+
+/** Saves a new agent; throws with the server's list of what to fix. */
+export const createAgent = (agent: NewAgent) =>
+  fetch('/api/agents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(agent),
+  }).then((r) => json<Agent>(r))
+
+export const deleteAgent = (id: string) =>
+  fetch(`/api/agents/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json<{ result: string }>(r))

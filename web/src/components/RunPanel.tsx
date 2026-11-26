@@ -41,6 +41,8 @@ interface Props {
   onRun: () => void
   onRunSource: () => void
   onSend: (text: string) => void
+  /** Only for agents the user created. */
+  onDelete?: () => Promise<void>
   onSelectFinding: (id: string) => void
   onClearSpaceFilter: () => void
 }
@@ -145,6 +147,12 @@ export default function RunPanel(props: Props) {
   // The parser converts drawings; it has no findings to list.
   const hasFindings = findsProblems || chain.needed
   const [showDefinition, setShowDefinition] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  useEffect(() => {
+    setConfirmDelete(false)
+    setDeleteError(null)
+  }, [agent.id])
   const [saved, setSaved] = useState<{ name: string } | { error: string } | null>(null)
   const [saving, setSaving] = useState(false)
   useEffect(() => setSaved(null), [result])
@@ -205,7 +213,35 @@ export default function RunPanel(props: Props) {
           <button className="quiet-link" onClick={() => setShowDefinition(true)}>
             View definition
           </button>
+          {props.onDelete && !confirmDelete && (
+            <button className="quiet-link" onClick={() => setConfirmDelete(true)}>
+              Delete agent
+            </button>
+          )}
         </div>
+        {props.onDelete && confirmDelete && (
+          <div className="plan-confirm agent-confirm" role="group" aria-label={`Delete ${agent.name}`}>
+            <p>
+              Delete <b>{agent.name}</b>? Its definition file in user_agents/ is removed. This can't be undone.
+            </p>
+            <div>
+              <button
+                className="button danger"
+                onClick={() => props.onDelete!().catch((e) => setDeleteError((e as Error).message))}
+              >
+                Delete agent
+              </button>
+              <button className="button" autoFocus onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+            </div>
+            {deleteError && (
+              <p className="error-text" role="alert">
+                {deleteError}
+              </p>
+            )}
+          </div>
+        )}
         {showDefinition && <AgentDefinitionDialog agent={agent} onClose={() => setShowDefinition(false)} />}
 
         {chain.needed && (
