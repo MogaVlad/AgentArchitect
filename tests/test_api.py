@@ -2,12 +2,14 @@
 import json
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
 
 import api.app as api_app
+from api.plans import PlanStore
 from engine.runner import AgentRunner
 
 
@@ -29,6 +31,8 @@ def _client():
     fake = _FakeClient()
     api_app._runner = AgentRunner(fake)
     api_app._sessions.clear()
+    # Real example plans, but user plans go to a fresh temp folder.
+    api_app.store = PlanStore(api_app.PLANS_DIR, tempfile.mkdtemp(prefix="aa_user_plans_"))
     return TestClient(api_app.app), fake
 
 
@@ -50,7 +54,7 @@ def test_agents_listed_in_pipeline_order():
 
 def test_plans_and_unreachable_rooms_are_valid_json():
     client, _ = _client()
-    ids = [p["id"] for p in client.get("/api/plans").json()]
+    ids = [p["id"] for p in client.get("/api/plans").json()["plans"]]
     assert "example_office" in ids
     detail = client.get("/api/plans/example_borderline").json()
     # R4 has no outline and no route out: pathfinding says infinity, the API says null.
@@ -107,3 +111,59 @@ def test_chained_agent_receives_validator_findings():
 
 def test_finite_replaces_infinity():
     assert api_app._finite({"a": float("inf"), "b": [1.0, float("nan")]}) == {"a": None, "b": [1.0, None]}
+
+
+def _office_json(**overrides):
+    with open(os.path.join(api_app.PLANS_DIR, "example_office.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    data.update(overrides)
+    return json.dumps(data)
+
+
+def test_add_plan_copies_it_and_lists_it_as_user_plan():
+    client, _ = _client()
+    res = client.post("/api/plans", json={"filename": "my_office.json", "content": _office_json(name="My Office")})
+    assert res.status_code == 200, res.text
+    added = res.json()
+    assert added["id"] == "user-my-office" and added["source"] == "user" and added["name"] == "My Office"
+    assert os.path.isfile(os.path.join(api_app.store.user_dir, "my-office.json"))
+    # The copy opens like any plan, travel distances included.
+    detail = client.get(f"/api/plans/{added['id']}").json()
+    assert detail["plan"]["name"] == "My Office" and detail["travel_distances"]["R1"] == 0.0
+    # Same name again gets a distinct name and file.
+    again = client.post("/api/plans", json={"filename": "x.json", "content": _office_json(name="My Office")}).json()
+    assert again["name"] == "My Office (2)" and again["id"] != added["id"]
+
+
+def test_add_plan_rejects_non_plans_with_a_clear_message():
+    client, _ = _client()
+    bad = [
+        ("plan.dxf", "whatever", "Floor Plan Parser"),
+        ("broken.json", "{not json", "isn't valid JSON"),
+        ("list.json", "[1, 2]", "one floor plan object"),
+        ("empty.json", json.dumps({"name": "Empty", "rooms": []}), "has no rooms"),
+        ("noid.json", json.dumps({"rooms": [{"name": "A"}]}), "has no \"id\""),
+    ]
+    for filename, content, message in bad:
+        res = client.post("/api/plans", json={"filename": filename, "content": content})
+        assert res.status_code == 400, filename
+        assert message in res.json()["detail"], (filename, res.json()["detail"])
+    assert not [p for p in client.get("/api/plans").json()["plans"] if p["source"] == "user"]
+
+
+def test_remove_deletes_user_copies_and_hides_examples():
+    client, _ = _client()
+    added = client.post("/api/plans", json={"filename": "a.json", "content": _office_json(name="A")}).json()
+    assert client.delete(f"/api/plans/{added['id']}").json() == {"result": "deleted"}
+    assert not os.path.exists(os.path.join(api_app.store.user_dir, "a.json"))
+
+    assert client.delete("/api/plans/example_school").json() == {"result": "hidden"}
+    listing = client.get("/api/plans").json()
+    assert "example_school" not in [p["id"] for p in listing["plans"]]
+    assert listing["hidden_examples"] == 1
+    # The example file itself is untouched and comes back on restore.
+    assert os.path.isfile(os.path.join(api_app.PLANS_DIR, "example_school.json"))
+    restored = client.post("/api/plans/restore-examples").json()
+    assert "example_school" in [p["id"] for p in restored["plans"]] and restored["hidden_examples"] == 0
+
+    assert client.delete("/api/plans/does_not_exist").status_code == 404

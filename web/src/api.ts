@@ -1,4 +1,4 @@
-import type { Agent, PlanDetail, PlanSummary, RunResult, Violation } from './types'
+import type { Agent, PlanDetail, PlanList, PlanSummary, RunResult, Violation } from './types'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -15,7 +15,21 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const getAgents = () => fetch('/api/agents').then((r) => json<Agent[]>(r))
-export const getPlans = () => fetch('/api/plans').then((r) => json<PlanSummary[]>(r))
+export const getPlans = () => fetch('/api/plans').then((r) => json<PlanList>(r))
+
+/** Copies a floor plan JSON file into the app. Throws with the server's explanation if it isn't a plan. */
+export const addPlan = (filename: string, content: string) =>
+  fetch('/api/plans', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename, content }),
+  }).then((r) => json<PlanSummary>(r))
+
+/** Deletes a plan the user added (its copy) or hides an example. */
+export const removePlan = (id: string) =>
+  fetch(`/api/plans/${id}`, { method: 'DELETE' }).then((r) => json<{ result: 'deleted' | 'hidden' }>(r))
+
+export const restoreExamples = () => fetch('/api/plans/restore-examples', { method: 'POST' }).then((r) => json<PlanList>(r))
 export const getPlan = (id: string) => fetch(`/api/plans/${id}`).then((r) => json<PlanDetail>(r))
 
 /** Runs an agent; calls onStatus for each step, resolves with the final result. */

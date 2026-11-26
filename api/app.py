@@ -26,11 +26,13 @@ from engine.prompt_builder import PromptBuilder
 from engine.runner import AgentRunner
 from models.agent_definition import AgentDefinition
 from tools.registry import ToolRegistry
+from api.plans import PlanError, PlanStore
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENTS_DIR = os.path.join(ROOT, config.AGENTS_DIR)
 USER_AGENTS_DIR = os.path.join(ROOT, config.USER_AGENTS_DIR)
 PLANS_DIR = os.path.join(ROOT, config.FLOOR_PLANS_DIR)
+USER_PLANS_DIR = os.path.join(ROOT, "user_plans")
 WEB_DIST = os.path.join(ROOT, "web", "dist")
 
 # Order in which the built-in agents form the review pipeline.
@@ -39,6 +41,7 @@ PIPELINE = ["floor_plan_parser", "egress_validator", "evacuation_diagnoser", "ex
 app = FastAPI(title="AgentArchitect API")
 _runner: Optional[AgentRunner] = None
 _sessions: Dict[str, Dict[str, Any]] = {}
+store = PlanStore(PLANS_DIR, USER_PLANS_DIR)
 
 
 def runner() -> AgentRunner:
@@ -76,34 +79,53 @@ def list_agents():
 
 # ── Floor plans ─────────────────────────────────────────────────────
 
-def _plan_path(plan_id: str) -> str:
+def _read_plan(plan_id: str) -> Dict[str, Any]:
     if not re.fullmatch(r"[A-Za-z0-9_\-]+", plan_id):
         raise HTTPException(400, "Invalid plan id")
-    path = os.path.join(PLANS_DIR, f"{plan_id}.json")
-    if not os.path.isfile(path):
+    data = store.read(plan_id)
+    if data is None:
         raise HTTPException(404, f"No floor plan '{plan_id}'")
-    return path
-
-
-def _read_plan(plan_id: str) -> Dict[str, Any]:
-    with open(_plan_path(plan_id), "r", encoding="utf-8") as f:
-        return json.load(f)
+    return data
 
 
 @app.get("/api/plans")
 def list_plans():
-    plans = []
-    for fname in sorted(os.listdir(PLANS_DIR)):
-        if fname.endswith(".json"):
-            plan_id = fname[:-5]
-            data = _read_plan(plan_id)
-            plans.append({
-                "id": plan_id,
-                "name": data.get("name", plan_id),
-                "rooms": len(data.get("rooms", [])),
-                "occupancy": sum(r.get("occupancy", 0) for r in data.get("rooms", [])),
-            })
-    return plans
+    return store.list()
+
+
+class AddPlanRequest(BaseModel):
+    filename: str
+    content: str
+
+
+@app.post("/api/plans")
+def add_plan(req: AddPlanRequest):
+    """Copy a floor plan JSON chosen by the user into user_plans/."""
+    if not req.filename.lower().endswith(".json"):
+        raise HTTPException(
+            400,
+            "Only floor plan JSON files can be added here. Add drawings (DXF, PDF, images) "
+            "through the Floor Plan Parser, which converts them into a floor plan.",
+        )
+    try:
+        return store.add(req.filename, req.content)
+    except PlanError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/plans/{plan_id}")
+def remove_plan(plan_id: str):
+    """Delete a plan the user added (its copy only), or hide an example plan."""
+    try:
+        return {"result": store.remove(plan_id)}
+    except KeyError:
+        raise HTTPException(404, f"No floor plan '{plan_id}'")
+
+
+@app.post("/api/plans/restore-examples")
+def restore_examples():
+    store.restore_examples()
+    return store.list()
 
 
 @app.get("/api/plans/{plan_id}")

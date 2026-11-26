@@ -94,6 +94,8 @@ venv\Scripts\python main.py
 ## Using the web interface
 
 1. **Pick a floor plan** in the top bar. Four examples ship in `data/floor_plans/`. The plan is drawn straight away, with each room's occupancy and its walking distance to the nearest exit.
+   - **Add floor plan…** in the same menu adds a floor plan JSON file from anywhere on your computer. The app keeps its own copy in `user_plans/`.
+   - Remove plans you don't need from the menu. A plan you added is deleted as a copy only; your original file is never touched. Examples are hidden rather than deleted, and **Show hidden examples** brings them back.
 2. **Choose an agent** in the left column. The built-in agents form a pipeline:
    1. **Floor Plan Parser** turns a DXF, image or JSON file into the structured plan the other agents use.
    2. **Egress Validator** checks the plan against P118 and lists every violation with its location, measured value, limit and article.
