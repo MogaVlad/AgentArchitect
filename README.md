@@ -175,6 +175,7 @@ Known-good model answers for the example plans are cached in `data/cache/`. When
 |---------|-------|
 | Gemini API key | `GEMINI_API_KEY` in `.env` |
 | Model | `MODEL` and `VISION_MODEL` in `llm/gemini_client.py`, both `gemini-flash-latest`: Google's alias for its current Flash model, which reads text, images and PDFs. |
+| Backup models | `FALLBACK_MODELS` in `llm/gemini_client.py` (`gemini-2.5-flash`, then `gemini-flash-lite-latest`), tried in order when the main model is busy or unavailable. One model call, including retries and backups, is capped at `MAX_TOTAL_SECONDS` (60 s). |
 | P118 limits | `config.py` (travel distances, door and corridor widths, exit capacity and more) |
 
 If the model can't be reached, agents fall back to saved demo answers and the app says why above the findings. To see which models your key can use, list them with the `google-genai` SDK (`client.models.list()`).
