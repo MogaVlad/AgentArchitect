@@ -27,6 +27,8 @@ DATA_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"
 # its settings (theme, side bar widths, last plan).
 PREFERRED_PORT = 8765
 TITLE = "AgentArchitect"
+ICON = os.path.join(ROOT, "assets", "agentarchitect.ico")
+APP_ID = "AgentArchitect.Desktop"
 
 
 def _log_to_file_without_console() -> None:
@@ -103,6 +105,17 @@ def start_server(port: int):
     return server, thread
 
 
+def _own_taskbar_entry() -> None:
+    """Give the window its own taskbar entry (and so its own icon) instead of grouping it under Python."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except Exception:
+            pass
+
+
 def _window_box(webview) -> dict:
     """1440 x 900 at most, never bigger than the screen (leaving room for the taskbar), centred."""
     try:
@@ -159,8 +172,11 @@ def main() -> int:
     import webview
 
     os.makedirs(DATA_DIR, exist_ok=True)
+    _own_taskbar_entry()
     window_options = dict(min_size=(800, 600), background_color="#112538", **_window_box(webview))
     start_options = dict(private_mode=False, storage_path=os.path.join(DATA_DIR, "webview"))
+    if os.path.isfile(ICON):
+        start_options["icon"] = ICON  # title bar and taskbar; made by scripts/make_icon.py
 
     problem = ensure_web_build()
     server = None
