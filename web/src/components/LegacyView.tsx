@@ -160,7 +160,16 @@ export default function LegacyView({ plan, initialTemplate, onOpenAgent }: Props
               <>
                 {answer.saved && (
                   <p className="saved-answer-note">
-                    <b>Online demo:</b> a saved answer recorded for this example plan. The demo doesn't call the model.
+                    {answer.model_issue ? (
+                      <>
+                        <b>Saved answer, the model wasn't used:</b> {answer.model_issue.title}. {answer.model_issue.detail} This
+                        answer was recorded earlier for this example plan.
+                      </>
+                    ) : (
+                      <>
+                        <b>Online demo:</b> a saved answer recorded for this example plan. The demo doesn't call the model.
+                      </>
+                    )}
                   </p>
                 )}
                 <pre className="raw-text">{answer.response}</pre>

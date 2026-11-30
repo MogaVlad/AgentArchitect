@@ -159,6 +159,20 @@ export interface ChatMessage {
   role: 'user' | 'agent'
   text: string
   failed?: boolean
+  /** The model failed on this follow-up: the server kept nothing, and Retry sends the question again. */
+  retry?: boolean
+  /** Shown above the text, e.g. that this is a saved answer and why. */
+  note?: string
+}
+
+/** The server's answer to a follow-up. A failed one doesn't use up a turn. */
+export interface FollowupReply {
+  reply: string
+  turns_left: number
+  /** A saved answer to a similar question, used because the model failed (model_issue says why). */
+  saved: boolean
+  failed: boolean
+  model_issue: ModelIssue | null
 }
 
 export interface RunState {
