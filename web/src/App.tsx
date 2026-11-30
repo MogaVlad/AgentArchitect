@@ -1,6 +1,8 @@
-import { Moon, Sun } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Sun } from 'lucide-react'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
+import Splitter from './components/Splitter'
+import { nudgePanel, nudgeRail, PANEL, RAIL, snapPanel, snapRail, useSidebars, useStacked } from './sidebars'
 import AgentRail, { type LearnView } from './components/AgentRail'
 import AgentBuilder from './components/AgentBuilder'
 import CompareView from './components/CompareView'
@@ -49,6 +51,9 @@ export default function App() {
   const [selectedFinding, setSelectedFinding] = useState<string | null>(null)
   const [spaceFilter, setSpaceFilter] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const sidebars = useSidebars()
+  const stacked = useStacked() // narrow windows stack everything; the side bars don't fold there
+  const [resizing, setResizing] = useState(false)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -285,6 +290,11 @@ export default function App() {
     setSpaceFilter(null)
   }
 
+  // The run panel only exists next to the plan, not on the learning views or the builder.
+  const hasPanel = !learnView && !building
+  const railOpen = stacked || sidebars.rail > 0
+  const panelOpen = stacked || sidebars.panel > 0
+
   if (loadError) {
     return (
       <div className="empty" role="alert" style={{ maxWidth: 560, margin: '15vh auto' }}>
@@ -310,6 +320,18 @@ export default function App() {
         <rect width="100%" height="100%" filter="url(#paper-grain)" />
       </svg>
       <header className="topbar">
+        {!stacked && (
+          <button
+            className="icon-button"
+            onClick={sidebars.toggleRail}
+            aria-expanded={railOpen}
+            aria-controls="agent-rail"
+            aria-label={railOpen ? 'Hide the agent list' : 'Show the agent list'}
+            title={railOpen ? 'Hide the agent list' : 'Show the agent list'}
+          >
+            {railOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+          </button>
+        )}
         <Brand />
         <PlanPicker
           plans={plans}
@@ -321,6 +343,18 @@ export default function App() {
           onRestoreExamples={restoreExamples}
         />
         <span className="spacer" />
+        {!stacked && hasPanel && (
+          <button
+            className={`icon-button${!panelOpen && run?.status === 'running' ? ' busy' : ''}`}
+            onClick={sidebars.togglePanel}
+            aria-expanded={panelOpen}
+            aria-controls="run-panel"
+            aria-label={panelOpen ? 'Hide the run panel' : `Show the run panel${run?.status === 'running' ? ' (an agent is running)' : ''}`}
+            title={panelOpen ? 'Hide the run panel' : 'Show the run panel'}
+          >
+            {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+          </button>
+        )}
         <button
           className="icon-button"
           onClick={() => setTheme(theme === 'blueprint' ? 'drafting' : 'blueprint')}
@@ -331,8 +365,43 @@ export default function App() {
         </button>
       </header>
 
-      <main className="workspace">
+      <main
+        className={`workspace${resizing ? ' resizing' : ''}${panelOpen ? '' : ' panel-closed'}`}
+        style={
+          stacked
+            ? undefined
+            : ({ '--rail-w': `${sidebars.rail}px`, '--panel-w': `${hasPanel ? sidebars.panel : 0}px` } as CSSProperties)
+        }
+      >
+        {!stacked && (
+          <Splitter
+            side="left"
+            label="Agent list width"
+            width={sidebars.rail}
+            max={RAIL.max}
+            snap={snapRail}
+            nudge={nudgeRail}
+            onChange={sidebars.setRail}
+            onToggle={sidebars.toggleRail}
+            onDragging={setResizing}
+          />
+        )}
+        {!stacked && hasPanel && (
+          <Splitter
+            side="right"
+            label="Run panel width"
+            width={sidebars.panel}
+            max={PANEL.max}
+            snap={snapPanel}
+            nudge={nudgePanel}
+            onChange={sidebars.setPanel}
+            onToggle={sidebars.togglePanel}
+            onDragging={setResizing}
+          />
+        )}
         <AgentRail
+          hidden={!railOpen}
+          compact={!stacked && sidebars.rail > 0 && sidebars.rail < RAIL.min}
           agents={agents}
           selectedId={agent?.id ?? null}
           runs={Object.fromEntries(agents.map((a) => [a.id, runs[key(a.id)]]))}
@@ -448,7 +517,7 @@ export default function App() {
             onClearSpaceFilter={() => setSpaceFilter(null)}
           />
         ) : (
-          <section className="panel" aria-busy="true" />
+          <section className="panel" id="run-panel" aria-busy="true" />
         )}
           </>
         )}

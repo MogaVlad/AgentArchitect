@@ -354,10 +354,112 @@ textarea {
   color: var(--ink);
 }
 
+/* Side bar widths come from the app (--rail-w, --panel-w): drag their edges or fold them from the top bar. */
 .workspace {
+  position: relative;
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr) 452px;
+  grid-template-columns: var(--rail-w, 252px) minmax(0, 1fr) var(--panel-w, 452px);
   min-height: 0;
+  transition: grid-template-columns 180ms ease;
+}
+
+.workspace.resizing {
+  transition: none;
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Fixed columns, so a hidden side bar never shifts the others. */
+.workspace > .rail {
+  grid-column: 1;
+}
+
+.workspace > .sheet {
+  grid-column: 2;
+}
+
+.workspace > .panel {
+  grid-column: 3;
+}
+
+.workspace.panel-closed > .panel {
+  display: none;
+}
+
+.splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.splitter.left {
+  left: calc(max(var(--rail-w), 5px) - 5px);
+}
+
+.splitter.right {
+  right: calc(max(var(--panel-w), 4px) - 4px);
+}
+
+/* A drawn guide line appears on hover, while dragging and on keyboard focus. */
+.splitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.splitter:hover::after,
+.workspace.resizing .splitter:active::after,
+.splitter:focus-visible::after {
+  background: var(--line-strong);
+}
+
+.splitter:focus-visible {
+  outline: none;
+}
+
+.splitter:focus-visible::after {
+  background: var(--focus);
+}
+
+/* The run panel's toggle shows a dot while an agent runs behind a closed panel. */
+.icon-button.busy {
+  position: relative;
+}
+
+.icon-button.busy::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace {
+    transition: none;
+  }
+  .icon-button.busy::after {
+    animation: none;
+  }
 }
 
 /* ── Agent rail ────────────────────────────────────────────────── */
@@ -470,6 +572,52 @@ textarea {
   display: block;
   font-size: 13px;
   color: var(--ink-3);
+}
+
+/* Icon strip: the agent list folded to its step circles and icons. */
+.rail.compact {
+  padding: 18px 10px;
+  overflow-x: hidden;
+}
+
+.rail.compact h2,
+.rail.compact h2 + p,
+.rail.compact .agent-text {
+  display: none;
+}
+
+.rail.compact .agent-item {
+  grid-template-columns: 30px;
+  justify-content: center;
+  padding: 8px 4px;
+}
+
+.rail.compact .pipeline::before {
+  left: 19px;
+}
+
+.rail.compact .group + .group {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.rail.compact .group.learn {
+  margin-top: auto;
+}
+
+.rail.compact .learn-item {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.rail.compact .learn-item .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ── Plan sheet ────────────────────────────────────────────────── */
@@ -1345,12 +1493,6 @@ details.rules ul {
 }
 
 /* ── Responsive ───────────────────────────────────────────────── */
-@media (max-width: 1280px) {
-  .workspace {
-    grid-template-columns: 220px minmax(0, 1fr) 400px;
-  }
-}
-
 @media (max-width: 1024px) {
   /* Stacked layout: a plain vertical flow, so no section is squeezed. */
   .workspace {
@@ -2034,4 +2176,9 @@ details.rules ul {
 .title-block.collapsed .tb-toggle {
   top: 50%;
   transform: translateY(-50%);
+}
+
+/* The hidden attribute must win over the rail's own display. */
+.rail[hidden] {
+  display: none;
 }
