@@ -28,6 +28,9 @@ class ToolRegistry:
         from tools.structural_checker import detect_blocked_rooms, detect_dead_ends, detect_anomalies
         from tools.metrics import compute_metrics
         from tools.dxf_parser import extract_entities, build_floor_plan
+        from tools.exit_load import compute_exit_load
+        from tools.route_redundancy import check_route_redundancy
+        from tools.room_schedule import build_room_schedule
 
         def structural_check_all(inputs):
             """Combined structural checker — runs all three sub-checks."""
@@ -41,7 +44,7 @@ class ToolRegistry:
             return results
 
         def gemini_vision_parse(inputs):
-            """Parse a floor plan image using Gemini Vision."""
+            """Parse a floor plan image or PDF using Gemini Vision."""
             import os
             from llm.gemini_client import GeminiClient
 
@@ -49,12 +52,13 @@ class ToolRegistry:
             if not image_path or not os.path.isfile(image_path):
                 return {"error": f"Image not found: {image_path}"}
             lower = image_path.lower()
-            if not lower.endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif")):
+            is_pdf = lower.endswith(".pdf")
+            if not is_pdf and not lower.endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif")):
                 return {"skipped": "Non-image input provided; gemini_vision not applicable."}
 
             client = GeminiClient()
             prompt = (
-                "Analyze this floor plan image. Identify and list:\n"
+                f"Analyze this floor plan {'document' if is_pdf else 'image'}. Identify and list:\n"
                 "1. All rooms with their type, approximate dimensions, and estimated area\n"
                 "2. All corridors with approximate width and length\n"
                 "3. All doors and what spaces they connect\n"
@@ -63,7 +67,10 @@ class ToolRegistry:
                 "6. Any unusual or ambiguous features\n"
                 "Be precise about spatial relationships and measurements."
             )
-            result = client.parse_image(image_path, prompt)
+            if is_pdf:
+                result = client.parse_document(image_path, prompt, mime_type="application/pdf")
+            else:
+                result = client.parse_image(image_path, prompt)
             return {"vision_analysis": result}
 
         def parse_dxf(inputs):
@@ -131,6 +138,33 @@ class ToolRegistry:
             "DXF path",
             "FloorPlan JSON",
             parse_dxf,
+        )
+        self.register_tool(
+            "exit_load",
+            "Exit Load",
+            "Sends each room's occupants to their nearest exit and checks every exit's load against its "
+            "width (80 people per metre, P118 Art. 3.6.9)",
+            "FloorPlan",
+            "Load per exit, List[Violation]",
+            compute_exit_load,
+        )
+        self.register_tool(
+            "route_redundancy",
+            "Blocked Route Check",
+            "Blocks each corridor, exit and shared door in turn and lists the rooms that would lose every "
+            "way out",
+            "FloorPlan",
+            "Single points of failure",
+            check_route_redundancy,
+        )
+        self.register_tool(
+            "room_schedule",
+            "Room Schedule",
+            "Measures every space from its outline, compares it with the declared area and totals area "
+            "and people per floor and room type",
+            "FloorPlan",
+            "Area schedule",
+            build_room_schedule,
         )
 
     def register_tool(

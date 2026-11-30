@@ -633,6 +633,176 @@ def test_full_pipeline_with_llm():
     print(f"  L2 response length: {len(l2_response)} chars")
 
 
+def test_gemma_followup_keeps_system_prompt():
+    """Gemma has no system_instruction, so follow-ups must still carry the system prompt."""
+    captured = {}
+
+    class _Chat:
+        def send_message(self, message):
+            captured["message"] = message
+            return type("R", (), {"text": "ok"})()
+
+    class _Chats:
+        def create(self, model, config, history):
+            captured["config"] = config
+            captured["history"] = history
+            return _Chat()
+
+    client = GeminiClient()
+    client._initialized = True
+    client._client = type("C", (), {"chats": _Chats()})()
+    original_model = GeminiClient.MODEL
+    GeminiClient.MODEL = "gemma-3-27b-it"
+    try:
+        def roles_and_texts():
+            return [(c.role, c.parts[0].text) for c in captured["history"]]
+
+        # Follow-up: history starts with the agent's own answer.
+        assert client.send_with_context(
+            "SYS PROMPT WITH TOOL RESULTS", "Which violation is worst?",
+            history=[{"role": "agent", "content": "Initial report"}],
+        ) == "ok"
+        turns = roles_and_texts()
+        assert [r for r, _ in turns] == ["user", "model"]
+        assert "SYS PROMPT WITH TOOL RESULTS" in turns[0][1]
+        assert turns[1][1] == "Initial report"
+        assert captured["message"] == "Which violation is worst?"
+        assert captured["config"].system_instruction is None
+
+        # History that starts with a user turn: prompt folded into it, no extra turn.
+        client.send_with_context(
+            "SYS", "second question",
+            history=[{"role": "user", "content": "first"}, {"role": "agent", "content": "answer"}],
+        )
+        turns = roles_and_texts()
+        assert [r for r, _ in turns] == ["user", "model"]
+        assert turns[0][1].startswith("System Instructions:\nSYS") and turns[0][1].endswith("first")
+
+        # First turn, no history: prompt folded into the message itself.
+        client.send_with_context("SYS", "hello")
+        assert captured["history"] == []
+        assert captured["message"].startswith("System Instructions:\nSYS")
+
+        # Non-Gemma models use the native system_instruction instead.
+        GeminiClient.MODEL = "gemini-2.5-flash"
+        client.send_with_context("SYS", "q", history=[{"role": "agent", "content": "a"}])
+        assert captured["config"].system_instruction == "SYS"
+        assert [c.role for c in captured["history"]] == ["model"]
+    finally:
+        GeminiClient.MODEL = original_model
+    print("PASS: test_gemma_followup_keeps_system_prompt")
+
+
+def test_vision_tool_sends_pdf_as_a_document():
+    """PDF drawings go to the vision model as inline PDF data (no API call: the client is faked)."""
+    import tempfile
+    from unittest import mock
+
+    captured = {}
+
+    class _Models:
+        def generate_content(self, model, contents, config):
+            captured["model"] = model
+            captured["contents"] = contents
+            return type("R", (), {"text": "Two rooms and one exit."})()
+
+    pdf = os.path.join(tempfile.mkdtemp(), "plan.pdf")
+    with open(pdf, "wb") as f:
+        f.write(b"%PDF-1.4 minimal test document")
+
+    def fake_init(self):
+        self._client = type("C", (), {"models": _Models()})()
+        self._initialized = True
+
+    with mock.patch.object(GeminiClient, "_ensure_init", fake_init):
+        out = ToolRegistry().get_tool("gemini_vision")({"floor_plan": pdf})
+
+    assert out == {"vision_analysis": "Two rooms and one exit."}
+    assert captured["model"] == GeminiClient.VISION_MODEL
+    prompt, part = captured["contents"]
+    assert "floor plan document" in prompt
+    assert part.inline_data.mime_type == "application/pdf"
+    assert part.inline_data.data.startswith(b"%PDF")
+    print("PASS: test_vision_tool_sends_pdf_as_a_document")
+
+
+class _ScriptedModels:
+    """Fake models API: per model, a list of behaviours ("ok", "503", "404", "key", "hang")."""
+
+    def __init__(self, script, hang_seconds=3):
+        self.script = {m: list(v) for m, v in script.items()}
+        self.calls = []
+        self.hang_seconds = hang_seconds
+
+    def generate_content(self, model, contents, config):
+        import time as _t
+        self.calls.append(model)
+        step = self.script.get(model, ["ok"]).pop(0) if self.script.get(model) else "ok"
+        if step == "hang":
+            _t.sleep(self.hang_seconds)
+            return type("R", (), {"text": "too late"})()
+        if step == "503":
+            raise RuntimeError("503 UNAVAILABLE. The model is overloaded.")
+        if step == "404":
+            raise RuntimeError("404 NOT_FOUND. models/x is not found")
+        if step == "key":
+            raise RuntimeError("400 INVALID_ARGUMENT. API key not valid.")
+        return type("R", (), {"text": f"answer from {model}"})()
+
+
+def _scripted_client(script, **kw):
+    c = GeminiClient()
+    c._initialized = True
+    models = _ScriptedModels(script, **kw)
+    c._client = type("C", (), {"models": models})()
+    return c, models
+
+
+def test_timeout_returns_without_waiting_for_a_stuck_request():
+    import time as _t
+    c, _ = _scripted_client({GeminiClient.MODEL: ["hang"], "gemini-2.5-flash": ["hang"], "gemini-flash-lite-latest": ["hang"]}, hang_seconds=4)
+    original = GeminiClient.MAX_TOTAL_SECONDS
+    GeminiClient.MAX_TOTAL_SECONDS = 3
+    try:
+        start = _t.monotonic()
+        out = c.send_prompt("hi", timeout_seconds=1)
+        took = _t.monotonic() - start
+    finally:
+        GeminiClient.MAX_TOTAL_SECONDS = original
+    assert out.startswith("[Error") and "Timeout" in out
+    # Bounded by the total cap, not by the 4 s each stuck request would take.
+    assert took < 3.6, took
+    print(f"PASS: test_timeout_returns_without_waiting_for_a_stuck_request ({took:.1f}s)")
+
+
+def test_busy_model_falls_back_to_the_next_one():
+    c, models = _scripted_client({GeminiClient.MODEL: ["503", "503", "503"]})
+    original = GeminiClient.RETRY_BASE_DELAY
+    GeminiClient.RETRY_BASE_DELAY = 0
+    statuses = []
+    try:
+        out = c.send_prompt("hi", status_callback=statuses.append)
+    finally:
+        GeminiClient.RETRY_BASE_DELAY = original
+    assert out == "answer from gemini-2.5-flash"
+    assert models.calls[-1] == "gemini-2.5-flash" and models.calls.count(GeminiClient.MODEL) == 3
+    assert "Trying the backup model gemini-2.5-flash..." in statuses
+    print("PASS: test_busy_model_falls_back_to_the_next_one")
+
+
+def test_retired_model_falls_back_without_retrying_it():
+    c, models = _scripted_client({GeminiClient.MODEL: ["404"]})
+    out = c.send_prompt("hi")
+    assert out == "answer from gemini-2.5-flash" and models.calls == [GeminiClient.MODEL, "gemini-2.5-flash"]
+
+
+def test_bad_key_does_not_try_other_models():
+    c, models = _scripted_client({GeminiClient.MODEL: ["key"]})
+    out = c.send_prompt("hi")
+    assert out.startswith("[Error") and "API key not valid" in out
+    assert models.calls == [GeminiClient.MODEL]
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("Phase 2 Engine + Tools Integration Tests")

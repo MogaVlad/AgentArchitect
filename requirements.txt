@@ -1,5 +1,6 @@
 google-genai
 Pillow
 python-dotenv
-PyQt6
 ezdxf
+fastapi
+uvicorn[standard]

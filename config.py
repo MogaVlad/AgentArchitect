@@ -5,6 +5,12 @@ load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
+# Online demo (for example on Vercel): read-only, and without an API key it answers
+# from the saved answers only. It's on when VERCEL=1, unless AA_DEMO=0; AA_DEMO=1
+# turns it on anywhere, for trying it locally.
+_DEMO_SETTING = os.getenv("AA_DEMO", "").strip()
+DEMO_MODE = _DEMO_SETTING == "1" or (_DEMO_SETTING != "0" and os.getenv("VERCEL") == "1")
+
 P118_MAX_TRAVEL_DISTANCE = 30.0
 P118_MAX_DEAD_END_TRAVEL = 20.0
 P118_MAX_DEAD_END_CORRIDOR = 12.0
