@@ -54,15 +54,17 @@ def validate_domain_relevance(
     """
     text = f"{name} {goal} {' '.join(constraints)}"
 
+    # An everyday word ("food court", "stock room") only rejects the agent when
+    # nothing in it is about engineering, as for follow-ups.
+    domain_matches = _DOMAIN_KEYWORDS.findall(text)
     offtopic_matches = _OFFTOPIC_KEYWORDS.findall(text)
-    if offtopic_matches:
+    if offtopic_matches and not domain_matches:
         examples = ", ".join(dict.fromkeys(m.lower() for m in offtopic_matches))
         return False, (
             f"This agent appears to be about non-engineering topics ({examples}). "
             f"Only civil-engineering-related agents can be created on this platform."
         )
 
-    domain_matches = _DOMAIN_KEYWORDS.findall(text)
     if not domain_matches:
         return False, (
             "Could not identify a civil-engineering purpose in the agent name, "
