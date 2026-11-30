@@ -255,7 +255,7 @@ npm run build
 ├── requirements.txt         # Python packages for the server
 ├── requirements-desktop.txt # Plus pywebview, for desktop.py
 ├── vercel.json              # Online demo: build command and function settings
-├── pyproject.toml           # Online demo: points Vercel at server.py
+├── pyproject.toml           # Server packages for Vercel (same as requirements.txt) and its entry point
 ├── server.py                # Online demo: entry point that exposes the FastAPI app
 ├── .env                     # Your Gemini API key (not committed)
 │
