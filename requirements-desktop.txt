@@ -1,0 +1,3 @@
+# The desktop window (desktop.py): the server packages plus pywebview.
+-r requirements.txt
+pywebview
