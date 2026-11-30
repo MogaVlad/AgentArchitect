@@ -14,6 +14,7 @@ Dead-end corridors are the structural checker's job, so each one is reported onc
 from typing import List, Dict
 from models.violations import Violation
 from tools.pathfinding import find_all_travel_distances, _extract_plan_data, _build_graph, _find_exit_nodes
+from tools.pathfinding import one_direction_rooms
 import config
 
 
@@ -81,20 +82,13 @@ def validate_p118(inputs: Dict) -> List[dict]:
 def _check_travel_distance(inputs: Dict) -> List[dict]:
     """
     P118 Art. 3.6.4 — Maximum travel distance to nearest exit.
-    Max 30m general, 20m for dead-end paths.
+    Max 30m when escape is possible in two directions, 20m when only in one
+    (see pathfinding.one_direction_rooms for how that is decided).
     """
     violations = []
     plan_data = _extract_plan_data(inputs)
     distances = find_all_travel_distances(inputs)
-
-    # Identify dead-end rooms: rooms connected to exactly one corridor/node
-    graph = _build_graph(plan_data)
-    dead_end_rooms = set()
-    for room in plan_data.get("rooms", []):
-        rid = room["id"]
-        neighbors = graph.get(rid, {})
-        if len(neighbors) <= 1:
-            dead_end_rooms.add(rid)
+    dead_end_rooms = one_direction_rooms(plan_data)
 
     for room in plan_data.get("rooms", []):
         rid = room["id"]
@@ -112,7 +106,7 @@ def _check_travel_distance(inputs: Dict) -> List[dict]:
 
         if rid in dead_end_rooms:
             max_dist = config.P118_MAX_DEAD_END_TRAVEL
-            label = "dead-end"
+            label = "one-direction"
         else:
             max_dist = config.P118_MAX_TRAVEL_DISTANCE
             label = "general"

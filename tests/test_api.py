@@ -67,7 +67,7 @@ def test_plans_and_unreachable_rooms_are_valid_json():
     detail = client.get("/api/plans/example_borderline").json()
     # R4 has no outline and no route out: pathfinding says infinity, the API says null.
     assert detail["travel_distances"]["R4"] is None
-    assert detail["travel_distances"]["R1"] == 0.0
+    assert detail["travel_distances"]["R1"] == 12.65  # far corner (12, 0) to the exit at (0, 4): sqrt(12² + 4²)
 
 
 def test_plan_id_is_validated():
@@ -137,7 +137,7 @@ def test_add_plan_copies_it_and_lists_it_as_user_plan():
     assert os.path.isfile(os.path.join(api_app.store.user_dir, "my-office.json"))
     # The copy opens like any plan, travel distances included.
     detail = client.get(f"/api/plans/{added['id']}").json()
-    assert detail["plan"]["name"] == "My Office" and detail["travel_distances"]["R1"] == 0.0
+    assert detail["plan"]["name"] == "My Office" and detail["travel_distances"]["R1"] == 10.77
     # Same name again gets a distinct name and file.
     again = client.post("/api/plans", json={"filename": "x.json", "content": _office_json(name="My Office")}).json()
     assert again["name"] == "My Office (2)" and again["id"] != added["id"]
@@ -404,7 +404,7 @@ def test_without_saved_answer_the_tools_write_the_report():
     report = result["response"]
     assert "report from the tool results" in report and "isn't the agent's own analysis" in report
     assert "**FAIL**" in report and "V001" in report and "Open Office A (R2)" in report
-    assert "| Server Room (R4) | 39.1 m |" in report
+    assert "| Server Room (R4) | 52.9 m |" in report
     assert result["session_id"] is None  # follow-ups need the model
     assert "UNAVAILABLE" not in res.text
 
