@@ -1,5 +1,23 @@
-# Deployment settings only. Python packages are listed in requirements.txt
-# (server) and requirements-desktop.txt (the desktop window).
+# The server's Python packages. Vercel installs from this file when it exists,
+# so the list must match requirements.txt (tests/test_requirements.py checks it).
+# requirements-desktop.txt adds pywebview for the desktop window.
+[project]
+name = "agentarchitect"
+version = "1.0.0"
+description = "AgentArchitect: P118 fire-safety review agents"
+requires-python = ">=3.12"
+dependencies = [
+    "google-genai",
+    "Pillow",
+    "python-dotenv",
+    "ezdxf",
+    "fastapi",
+    "uvicorn[standard]",
+]
+
+# Install the dependencies only; this repository isn't a package to build.
+[tool.uv]
+package = false
 
 # Vercel: server.py at the project root exposes the FastAPI app from api/app.py.
 # The online demo turns itself on there (VERCEL=1), see config.DEMO_MODE.
