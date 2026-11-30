@@ -1,0 +1,108 @@
+{
+  "id": "compliant_office_floor1",
+  "name": "Compliant Office — Ground Floor",
+  "floor": 0,
+  "rooms": [
+    {
+      "id": "R1",
+      "name": "Office A",
+      "type": "office",
+      "polygon": [[0, 0], [10, 0], [10, 8], [0, 8]],
+      "area": 80.0,
+      "occupancy": 8,
+      "floor": 0
+    },
+    {
+      "id": "R2",
+      "name": "Office B",
+      "type": "office",
+      "polygon": [[10, 0], [20, 0], [20, 8], [10, 8]],
+      "area": 80.0,
+      "occupancy": 8,
+      "floor": 0
+    },
+    {
+      "id": "R3",
+      "name": "Meeting Room",
+      "type": "conference",
+      "polygon": [[20, 0], [30, 0], [30, 8], [20, 8]],
+      "area": 80.0,
+      "occupancy": 40,
+      "floor": 0,
+      "emergency_lighting": true
+    },
+    {
+      "id": "R4",
+      "name": "Office C",
+      "type": "office",
+      "polygon": [[0, 10], [10, 10], [10, 18], [0, 18]],
+      "area": 80.0,
+      "occupancy": 8,
+      "floor": 0
+    },
+    {
+      "id": "R5",
+      "name": "Break Room",
+      "type": "office",
+      "polygon": [[10, 10], [20, 10], [20, 18], [10, 18]],
+      "area": 80.0,
+      "occupancy": 10,
+      "floor": 0
+    },
+    {
+      "id": "R6",
+      "name": "Training Room",
+      "type": "conference",
+      "polygon": [[20, 10], [30, 10], [30, 18], [20, 18]],
+      "area": 80.0,
+      "occupancy": 40,
+      "floor": 0,
+      "emergency_lighting": true
+    }
+  ],
+  "corridors": [
+    {
+      "id": "C1",
+      "name": "West Corridor",
+      "width": 2.0,
+      "length": 10.0,
+      "connects": ["C2", "R1", "R4"],
+      "polygon": [[0, 8], [10, 8], [10, 10], [0, 10]],
+      "floor": 0,
+      "emergency_lighting": true
+    },
+    {
+      "id": "C2",
+      "name": "Central Corridor",
+      "width": 2.0,
+      "length": 10.0,
+      "connects": ["C1", "C3", "R2", "R5"],
+      "polygon": [[10, 8], [20, 8], [20, 10], [10, 10]],
+      "floor": 0,
+      "emergency_lighting": true
+    },
+    {
+      "id": "C3",
+      "name": "East Corridor",
+      "width": 2.0,
+      "length": 10.0,
+      "connects": ["C2", "R3", "R6"],
+      "polygon": [[20, 8], [30, 8], [30, 10], [20, 10]],
+      "floor": 0,
+      "emergency_lighting": true
+    }
+  ],
+  "doors": [
+    {"id": "D1", "connects": ["R1", "C1"], "width": 1.1, "position": [5, 8], "is_exit": false},
+    {"id": "D2", "connects": ["R2", "C2"], "width": 1.1, "position": [15, 8], "is_exit": false},
+    {"id": "D3", "connects": ["R3", "C3"], "width": 1.1, "position": [25, 8], "is_exit": false},
+    {"id": "D4", "connects": ["R4", "C1"], "width": 1.1, "position": [5, 10], "is_exit": false},
+    {"id": "D5", "connects": ["R5", "C2"], "width": 1.1, "position": [15, 10], "is_exit": false},
+    {"id": "D6", "connects": ["R6", "C3"], "width": 1.1, "position": [25, 10], "is_exit": false}
+  ],
+  "exits": [
+    {"id": "E1", "room_id": "C1", "position": [0, 9], "width": 1.6, "leads_outside": true},
+    {"id": "E2", "room_id": "C3", "position": [30, 9], "width": 1.6, "leads_outside": true}
+  ],
+  "walls": []
+}
