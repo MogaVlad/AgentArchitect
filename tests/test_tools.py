@@ -323,7 +323,6 @@ def test_travel_distance_follows_the_corridor_to_the_exit():
     assert any(v["rule"] == "travel_distance" and v["location"] == "FAR" for v in validate_p118(plan))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: a corridor that holds exits is reported as a dead end, by two tools")
 def test_corridor_with_exits_is_not_a_dead_end():
     # One 20 m corridor with an exit at each end and two offices off it.
     plan = {
@@ -346,7 +345,6 @@ def test_corridor_with_exits_is_not_a_dead_end():
     assert [v for v in findings if "dead_end" in v["rule"]] == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: the structural checker's finding ids keep counting up between runs")
 def test_finding_ids_are_the_same_on_every_run():
     plan = _load_plan("example_office.json")
     check = ToolRegistry().get_tool("structural_checker")

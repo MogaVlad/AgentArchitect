@@ -374,15 +374,51 @@ def extract_violations(
         for key, value in outputs.items():
             if key != "response":
                 _collect_violations(value, found)
-    seen, unique = set(), []
+    return _merge_violations(found)
+
+
+_SEVERITY = {"critical": 0, "major": 1, "minor": 2, "info": 3}
+# "People in this room can't get out", as each tool words it. Best first: no door at all says why.
+_NO_WAY_OUT = ("anomaly_no_doors", "blocked_room", "travel_distance")
+
+
+def _no_way_out(v: dict) -> bool:
+    if v.get("rule") == "travel_distance":  # only when there was no route to measure
+        m = v.get("measured_value")
+        return not (isinstance(m, (int, float)) and math.isfinite(m))
+    return v.get("rule") in _NO_WAY_OUT
+
+
+def _rank(v: dict) -> tuple:
+    """Lower wins: the most severe, then the preferred wording, then the one with measured values."""
+    return (
+        _SEVERITY.get(str(v.get("severity", "")).lower(), 9),
+        _NO_WAY_OUT.index(v.get("rule")) if _no_way_out(v) else 0,
+        -sum(v.get(k) is not None for k in ("measured_value", "threshold_value")),
+    )
+
+
+def _merge_violations(found: List[dict]) -> List[dict]:
+    """One finding per problem, so the score counts each problem once. Exact repeats
+    (same id and rule) go first; then one finding per (rule, location), and one per room
+    that can't reach an exit, whichever tools reported it. Most severe first."""
+    seen, slot, unique = set(), {}, []
     for v in found:
         key = (v.get("id"), v.get("rule"))
         if key in seen:
             continue
         seen.add(key)
-        unique.append(v)
-    order = {"critical": 0, "major": 1, "minor": 2, "info": 3}
-    unique.sort(key=lambda v: order.get(str(v.get("severity", "")).lower(), 9))
+        loc = v.get("location")
+        if not loc:  # nothing to match it on
+            unique.append(v)
+            continue
+        same = ("no_way_out" if _no_way_out(v) else str(v.get("rule")), str(loc))
+        if same not in slot:
+            slot[same] = len(unique)
+            unique.append(v)
+        elif _rank(v) < _rank(unique[slot[same]]):
+            unique[slot[same]] = v
+    unique.sort(key=lambda v: _SEVERITY.get(str(v.get("severity", "")).lower(), 9))
     return unique
 
 
