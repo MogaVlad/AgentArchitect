@@ -228,7 +228,7 @@ export default function RunPanel(props: Props) {
   }
 
   return (
-    <section className="panel" aria-label={`${agent.name} run`}>
+    <section className="panel" id="run-panel" aria-label={`${agent.name} run`}>
       <div className="panel-head">
         <h2>{agent.name}</h2>
         <p className="goal">{agent.goal}</p>
