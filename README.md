@@ -83,14 +83,18 @@ To run everything from one process instead, build the UI once (`npm run build` i
 
 ### Or run it as a desktop app
 
-`desktop.py` opens the same interface in its own window instead of a browser tab. It starts the API itself, so you run one command:
+`desktop.py` opens the same interface in its own window instead of a browser tab. It starts the API itself. Launch it once from the project folder:
 
 ```powershell
 venv\Scripts\python desktop.py
 ```
 
-- Use `venv\Scripts\pythonw desktop.py` to open only the window, without a console. The server log, including any `[model error]` lines, then goes to `%LOCALAPPDATA%\AgentArchitect\desktop.log`.
-- The first launch builds the web UI if needed (Node.js must be installed). After that, it rebuilds automatically whenever the files in `web/src` are newer than the last build.
+The first launch puts an **AgentArchitect shortcut on your desktop**. From then on, open the app from that shortcut like any other app: no console, no commands.
+
+- Opening the shortcut while the app is already running brings the open window to the front instead of starting a second copy.
+- If you delete the shortcut, it isn't recreated. To get it back, run `venv\Scripts\python desktop.py --shortcut`. If the project folder moves, run that same command again from the new location.
+- Without a console, the server log, including any `[model error]` lines, goes to `%LOCALAPPDATA%\AgentArchitect\desktop.log`.
+- The window opens at once on a start-up screen while the interface is built (if needed) and the server starts. The first build needs Node.js. After that, it rebuilds automatically whenever the files in `web/src` are newer than the last build.
 - The window keeps its own settings (theme, side bar widths, last plan) between launches. The title bar follows the light or dark theme.
 - It uses Microsoft Edge WebView2, which is part of Windows 10 and 11.
 
