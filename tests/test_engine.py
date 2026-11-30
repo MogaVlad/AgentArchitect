@@ -577,7 +577,6 @@ def test_domain_relevance_validator():
     print("PASS: test_domain_relevance_validator")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: one everyday word (food, stock) rejects an agent that is clearly about fire safety")
 def test_engineering_agent_with_an_everyday_word_is_accepted():
     from engine.prompt_builder import validate_domain_relevance
 
@@ -716,7 +715,11 @@ def test_vision_tool_sends_pdf_as_a_document():
             captured["contents"] = contents
             return type("R", (), {"text": "Two rooms and one exit."})()
 
-    pdf = os.path.join(tempfile.mkdtemp(), "plan.pdf")
+    from tools.registry import DRAWING_DIRS
+
+    # The vision tool only opens drawings inside user_sources/; deleted when the test ends.
+    folder = tempfile.TemporaryDirectory(dir=DRAWING_DIRS[0])
+    pdf = os.path.join(folder.name, "plan.pdf")
     with open(pdf, "wb") as f:
         f.write(b"%PDF-1.4 minimal test document")
 

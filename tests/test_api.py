@@ -226,7 +226,10 @@ def test_sources_add_list_remove_and_reject():
 
 def test_parse_dxf_then_save_it_as_a_plan():
     client, _ = _client()
-    api_app.sources = __import__("api.sources", fromlist=["SourceStore"]).SourceStore(tempfile.mkdtemp())
+    # The DXF tool only opens drawings inside user_sources/, so the store is a temp folder
+    # there, deleted when the test ends and `folder` is garbage-collected.
+    folder = tempfile.TemporaryDirectory(dir=api_app.USER_SOURCES_DIR)
+    api_app.sources = __import__("api.sources", fromlist=["SourceStore"]).SourceStore(folder.name)
     src = client.post("/api/sources", json={"filename": "annex.dxf", "data_base64": _b64(_sample_dxf_bytes())}).json()
 
     statuses, result = _run(client, "floor_plan_parser", source_id=src["id"])
