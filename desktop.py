@@ -289,7 +289,16 @@ def main(argv: list[str]) -> int:
     if focus_running_window():
         return 0  # already open: the existing window was brought to the front
 
-    import webview
+    try:
+        import webview
+    except ImportError:
+        message = "The desktop window needs pywebview. Install it with: pip install -r requirements-desktop.txt"
+        print(message, flush=True)
+        if sys.platform == "win32":  # there may be no console to read it in
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, TITLE, 0x10)
+        return 1
 
     os.makedirs(DATA_DIR, exist_ok=True)
     _own_taskbar_entry()

@@ -1,0 +1,7 @@
+# Deployment settings only. Python packages are listed in requirements.txt
+# (server) and requirements-desktop.txt (the desktop window).
+
+# Vercel: the FastAPI app lives in api/app.py. The online demo turns itself on
+# there (VERCEL=1), see config.DEMO_MODE.
+[tool.vercel]
+entrypoint = "api.app:app"

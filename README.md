@@ -46,8 +46,10 @@ A virtual environment keeps the project's packages tied to one Python. Without o
 
 ```powershell
 py -3.13 -m venv venv
-venv\Scripts\python -m pip install -r requirements.txt
+venv\Scripts\python -m pip install -r requirements-desktop.txt
 ```
+
+`requirements-desktop.txt` is everything in `requirements.txt` (the server) plus pywebview for the desktop window. A server-only install, such as the online demo, uses `requirements.txt`.
 
 ### 3. Add your API key
 
@@ -97,6 +99,25 @@ The first launch puts an **AgentArchitect shortcut on your desktop**. From then 
 - The window opens at once on a start-up screen while the interface is built (if needed) and the server starts. The first build needs Node.js. After that, it rebuilds automatically whenever the files in `web/src` are newer than the last build.
 - The window keeps its own settings (theme, side bar widths, last plan) between launches. The title bar follows the light or dark theme.
 - It uses Microsoft Edge WebView2, which is part of Windows 10 and 11.
+
+### Online demo (Vercel)
+
+The repository deploys to Vercel as a read-only demo for visitors. It turns itself on there (Vercel sets `VERCEL=1`):
+
+- **No model calls without a key.** The four built-in agents answer from the saved answers in `data/cache/` for the example plans. A plan without a saved answer gets the report built from the tool results. The findings, the score and the drawing are always measured live by the tools.
+- **Read-only.** Visitors can't add or remove plans or drawings, build or delete agents, save a parsed plan, or ask follow-up questions. The server refuses those requests and the interface hides them. The Floor Plan Parser reads the example plans as its drawings.
+- **Plain prompting** shows the saved answers for the Example Office plan.
+- An "Online demo" label next to the logo explains this to visitors.
+
+To deploy:
+
+1. Push the repository to GitHub.
+2. On vercel.com, choose **Add New → Project** and import the repository. `vercel.json` and `pyproject.toml` already set the build (`npm run build` in `web/`), the FastAPI entry point (`api/app.py`) and Python 3.13. No other settings are needed.
+3. Deploy. Every later push deploys again.
+
+To try the demo on your own computer, start the API with `AA_DEMO=1` (in PowerShell: `$env:AA_DEMO="1"` before starting it). `AA_DEMO=0` turns the demo off even on Vercel.
+
+If you later add `GEMINI_API_KEY` in the Vercel project's settings, the agents use the live model in the demo, but follow-up questions stay off: Vercel can answer each request from a different copy of the server, so a conversation can't be kept in memory. A public page with your key lets anyone use your quota, so add a limit on runs first.
 
 ---
 
@@ -231,7 +252,10 @@ npm run build
 │
 ├── desktop.py               # Desktop app: the web UI in its own window (pywebview)
 ├── config.py                # P118 limits, paths, tool settings
-├── requirements.txt         # Python packages
+├── requirements.txt         # Python packages for the server
+├── requirements-desktop.txt # Plus pywebview, for desktop.py
+├── vercel.json              # Online demo: build command and function settings
+├── pyproject.toml           # Online demo: FastAPI entry point for Vercel
 ├── .env                     # Your Gemini API key (not committed)
 │
 ├── engine/                  # Agent execution

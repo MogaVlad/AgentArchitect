@@ -4,4 +4,3 @@ python-dotenv
 ezdxf
 fastapi
 uvicorn[standard]
-pywebview
