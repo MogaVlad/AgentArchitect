@@ -39,6 +39,11 @@ class ConversationManager:
         self.tool_results: Dict[str, str] = {}
         self._inputs: Dict[str, str] = {}
         self._last_user_message: Optional[str] = None
+        # How the last follow-up went: "ok", "saved" (the model failed and a saved answer
+        # to a similar question was used) or "failed" (nothing to show). last_error holds
+        # the model's raw error for "saved" and "failed".
+        self.last_outcome = "ok"
+        self.last_error: Optional[str] = None
         self.cache = ResponseCache()
 
     def initialize(
@@ -55,10 +60,6 @@ class ConversationManager:
         self.history.clear()
         self.history.append(ChatMessage(role="agent", content=initial_response))
 
-    @staticmethod
-    def _is_timeout_error(response: str) -> bool:
-        return response.startswith("[Error") and "timeout" in response.lower()
-
     def followup(
         self,
         user_message: str,
@@ -66,9 +67,13 @@ class ConversationManager:
     ) -> str:
         """Send a follow-up message and get the agent's response.
 
-        Falls back to cached follow-up responses when the API fails.
+        Falls back to cached follow-up responses when the API fails (last_outcome
+        "saved"). With no cached response it returns the "[Error ...]" text and keeps
+        nothing (last_outcome "failed"): the attempt isn't one of the MAX_TURNS and
+        retry_last_followup sends it again.
         Enforces max conversation depth to keep context coherent.
         """
+        self.last_outcome, self.last_error = "ok", None
         if self.turn_count >= self.MAX_TURNS:
             limit_msg = (
                 f"We have reached the conversation limit ({self.MAX_TURNS} follow-ups). "
@@ -107,21 +112,15 @@ class ConversationManager:
         )
 
         if response.startswith("[Error"):
+            self.last_error = response
             cached = self.cache.get_cached_followup(
                 self.definition.id, self._inputs, user_message
             )
-            if cached:
-                response = cached
-            elif self._is_timeout_error(response):
-                response = (
-                    "The API request timed out after 30s. "
-                    "Please click Retry to resend your last follow-up."
-                )
-            else:
-                response = (
-                    "The API is currently unavailable. "
-                    "Please try again in a moment or click Retry."
-                )
+            if not cached:
+                self.last_outcome = "failed"
+                self.history.pop()  # the question goes back out: a failed exchange isn't kept
+                return response
+            self.last_outcome, response = "saved", cached
 
         self.history.append(ChatMessage(role="agent", content=response))
         return response
@@ -130,10 +129,11 @@ class ConversationManager:
         self,
         status_callback: Optional[Callable[[str], None]] = None,
     ) -> Optional[str]:
+        """Send the last follow-up again. A failed one was never kept; any other
+        answer to it is replaced."""
         if not self._last_user_message:
             return None
-        if len(self.history) >= 2:
-            last = self.history[-1]
+        if self.last_outcome != "failed" and len(self.history) >= 2:
             second_last = self.history[-2]
             if second_last.role == "user" and second_last.content == self._last_user_message:
                 self.history.pop()
@@ -167,6 +167,7 @@ class ConversationManager:
         self.tool_results = {}
         self._inputs = {}
         self._last_user_message = None
+        self.last_outcome, self.last_error = "ok", None
 
     @property
     def turn_count(self) -> int:

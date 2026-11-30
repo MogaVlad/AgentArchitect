@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import * as api from '../api'
 import type { Agent, NewAgent, ToolInfo } from '../types'
 
-const INPUT_TYPES = ['string', 'number', 'boolean', 'image', 'json']
+// Only the types the app fills when the agent runs (api/app.py _build_inputs).
+const INPUT_TYPES = ['json', 'string']
 const OUTPUT_TYPES = ['string', 'number', 'boolean', 'array', 'object', 'json']
 
 interface Props {
@@ -104,8 +105,7 @@ export default function AgentBuilder({ onCancel, onSaved }: Props) {
         <fieldset>
           <legend>Inputs</legend>
           <p className="fieldset-hint">
-            When it runs, json and string inputs receive the selected floor plan, and an input named like "violations" receives
-            the Egress Validator's findings.
+            Inputs receive the selected floor plan, or the Egress Validator's findings when the input's name contains "violation".
           </p>
           {form.inputs.map((row, i) => (
             <div className="builder-row" key={i}>

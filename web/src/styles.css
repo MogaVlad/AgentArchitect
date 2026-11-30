@@ -1433,8 +1433,14 @@ details.rules ul {
   padding: 0;
 }
 
-.msg.failed {
+.msg.failed,
+.msg.failed .report p {
   color: var(--critical);
+}
+
+.msg .retry {
+  margin-top: 8px;
+  color: var(--ink);
 }
 
 .composer {
