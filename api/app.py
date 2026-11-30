@@ -5,6 +5,7 @@ Run from the project root:
 
 If web/dist exists (after `npm run build` in web/), the UI is served at /.
 """
+import asyncio
 import json
 import math
 import os
@@ -12,10 +13,11 @@ import queue
 import re
 import threading
 import uuid
+from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +26,7 @@ from pydantic import BaseModel
 import config
 from engine.conversation import ConversationManager
 from engine.prompt_builder import PromptBuilder, validate_domain_relevance
-from engine.runner import AgentRunner
+from engine.runner import AgentRunner, RunCancelled
 from models.agent_definition import AgentDefinition
 from tools.registry import ToolRegistry
 from api.plans import PlanError, PlanStore, validate_plan
@@ -51,7 +53,7 @@ if not config.DEMO_MODE:
     # FastAPI's TestClient sends. The online demo is served on Vercel's own domains.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
 _runner: Optional[AgentRunner] = None
-_sessions: Dict[str, Dict[str, Any]] = {}
+_sessions: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 store = PlanStore(PLANS_DIR, USER_PLANS_DIR)
 # Online demo: nothing is written to disk, and without an API key the model is never called.
 DEMO = config.DEMO_MODE
@@ -117,7 +119,9 @@ def list_tools():
     return out
 
 
-INPUT_TYPES = ["string", "number", "boolean", "image", "json"]
+# The input types new agents can have: the ones _build_inputs fills (with the plan, or the
+# validator's findings). Agent files with other types still load; those inputs stay empty.
+INPUT_TYPES = ["string", "json"]
 OUTPUT_TYPES = ["string", "number", "boolean", "array", "object", "json", "text"]
 
 
@@ -164,7 +168,8 @@ def create_agent(req: NewAgentRequest):
         errors.append("Add at least one input.")
     for i in inputs:
         if i.type not in INPUT_TYPES:
-            errors.append(f"Input \"{i.name}\" has an unknown type \"{i.type}\".")
+            errors.append(f"Input \"{i.name}\" has an unknown type \"{i.type}\". Use json or string: "
+                          "the app fills those with the floor plan or the findings.")
     for o in outputs:
         if o.type not in OUTPUT_TYPES:
             errors.append(f"Output \"{o.name}\" has an unknown type \"{o.type}\".")
@@ -519,17 +524,24 @@ def extract_parsed_plan(
 
 
 @app.post("/api/agents/{agent_id}/run")
-def run_agent(agent_id: str, req: RunRequest):
-    """Streams NDJSON events: {"type":"status"} ... then one {"type":"result"}."""
+def run_agent(agent_id: str, req: RunRequest, request: Request):
+    """Streams NDJSON events: {"type":"status"} ... then one {"type":"result"}.
+
+    When the client goes away (Stop, or the page closed), the run stops before its next
+    tool, model call, retry or backup model. A model request already sent may finish."""
     agent = _get_agent(agent_id)
     inputs = _build_inputs(agent, req)
     events: "queue.Queue[Optional[dict]]" = queue.Queue()
+    cancel = threading.Event()
+
+    def status(message: str) -> None:
+        if cancel.is_set():
+            raise RunCancelled()
+        events.put({"type": "status", "message": message})
 
     def work():
         try:
-            result = runner().run_agent(
-                agent, inputs, status_callback=lambda m: events.put({"type": "status", "message": m}),
-            )
+            result = runner().run_agent(agent, inputs, status_callback=status)
             violations = extract_violations(result.tool_results, result.outputs, req.violations)
             # When the model failed, explain why in plain words. The raw error stays on the server.
             raw_model_error = result.fallback_reason or (
@@ -596,10 +608,10 @@ def run_agent(agent_id: str, req: RunRequest):
                     PromptBuilder.build_system_prompt(agent, result.tool_results),
                     result.explanation, result.tool_results, inputs,
                 )
-                session_id = uuid.uuid4().hex
-                _sessions[session_id] = {"conversation": conv}
-                payload["session_id"] = session_id
+                payload["session_id"] = _new_session(conv)
             events.put(payload)
+        except RunCancelled:
+            print(f"[stopped] {agent_id}: the client left, so the run was stopped", flush=True)
         except Exception as e:  # engine failure: details to the server log, a plain message to the UI
             print(f"[engine error] {agent_id}: {redact(repr(e))}", flush=True)
             events.put({"type": "result", "success": False,
@@ -613,18 +625,46 @@ def run_agent(agent_id: str, req: RunRequest):
 
     threading.Thread(target=work, daemon=True).start()
 
-    def stream():
-        while True:
-            event = events.get()
-            if event is None:
-                break
-            yield json.dumps(_finite(event), ensure_ascii=False, default=str) + "\n"
+    async def stream():
+        try:
+            while True:
+                try:
+                    event = events.get_nowait()
+                except queue.Empty:
+                    # ponytail: polls the queue 10 times a second; an asyncio queue fed with
+                    # call_soon_threadsafe would wake at once, if that delay ever matters.
+                    if await request.is_disconnected():
+                        return
+                    await asyncio.sleep(0.1)
+                    continue
+                if event is None:
+                    return
+                yield json.dumps(_finite(event), ensure_ascii=False, default=str) + "\n"
+        finally:
+            # Also reached when the server notices the disconnect itself and cancels the stream.
+            # After a finished run this changes nothing; otherwise the worker stops at its next step.
+            cancel.set()
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 class MessageRequest(BaseModel):
     message: str
+
+
+MAX_SESSIONS = 100
+
+
+def _new_session(conv: ConversationManager) -> str:
+    """Keep a run's conversation for follow-ups; the oldest goes once there are MAX_SESSIONS."""
+    session_id = uuid.uuid4().hex
+    _sessions[session_id] = {"conversation": conv}
+    # ponytail: sessions live in this one process's memory, so a restart (or another Vercel
+    # instance) loses them. Upgrade path: stateless follow-ups, where the client sends the
+    # history back with each message; planned together with bring-your-own-model.
+    while len(_sessions) > MAX_SESSIONS:
+        _sessions.popitem(last=False)
+    return session_id
 
 
 def _session(session_id: str) -> ConversationManager:
@@ -634,6 +674,25 @@ def _session(session_id: str) -> ConversationManager:
     return session["conversation"]
 
 
+def _reply(conv: ConversationManager, reply: str) -> Dict[str, Any]:
+    """A follow-up's answer, saying plainly when it is a saved answer or when it failed.
+    A failed exchange isn't kept and doesn't use up a turn; /retry sends it again."""
+    body: Dict[str, Any] = {
+        "reply": reply,
+        "turns_left": max(0, conv.MAX_TURNS - conv.turn_count),
+        "saved": conv.last_outcome == "saved",
+        "failed": conv.last_outcome == "failed",
+        "model_issue": None,
+    }
+    if conv.last_error:
+        # The raw error stays in the server log (keys removed); the page gets a plain explanation.
+        print(f"[model error] follow-up: {redact(conv.last_error)}", flush=True)
+        body["model_issue"] = describe_model_error(conv.last_error, GeminiClient.MODEL)
+    if body["failed"]:
+        body["reply"] = ""
+    return body
+
+
 @app.post("/api/sessions/{session_id}/messages")
 def send_message(session_id: str, req: MessageRequest):
     _writable()
@@ -641,8 +700,7 @@ def send_message(session_id: str, req: MessageRequest):
     text = req.message.strip()
     if not text:
         raise HTTPException(400, "Message is empty")
-    reply = conv.followup(text)
-    return {"reply": reply, "turns_left": max(0, conv.MAX_TURNS - conv.turn_count)}
+    return _reply(conv, conv.followup(text))
 
 
 @app.post("/api/sessions/{session_id}/retry")
@@ -652,7 +710,7 @@ def retry_message(session_id: str):
     reply = conv.retry_last_followup()
     if reply is None:
         raise HTTPException(400, "There is no message to retry")
-    return {"reply": reply, "turns_left": max(0, conv.MAX_TURNS - conv.turn_count)}
+    return _reply(conv, reply)
 
 
 # ── Learning: plain prompt templates and how they compare to agents ─
@@ -708,11 +766,16 @@ def run_template(name: str, req: TemplateRunRequest):
     if not MODEL_ON:
         return _saved_template_answer(name, req.data)
     response = runner().client.send_with_template(path, req.data)
-    if response.startswith("[Error"):
-        # The raw error stays in the server log (keys removed); the page gets a plain explanation.
-        print(f"[model error] template {name}: {redact(response)}", flush=True)
-        return {"response": "", "failed": True, "model_issue": describe_model_error(response, GeminiClient.MODEL)}
-    return {"response": response, "failed": False, "model_issue": None}
+    if not response.startswith("[Error"):
+        return {"response": response, "failed": False, "saved": False, "model_issue": None}
+    # The raw error stays in the server log (keys removed); the page gets a plain explanation,
+    # and the saved answer for this data if there is one, labelled as saved.
+    print(f"[model error] template {name}: {redact(response)}", flush=True)
+    issue = describe_model_error(response, GeminiClient.MODEL)
+    saved = _saved_template_answer(name, req.data)
+    if saved["saved"]:
+        return {**saved, "model_issue": issue}
+    return {"response": "", "failed": True, "saved": False, "model_issue": issue}
 
 
 def _example_plans() -> List[Dict[str, Any]]:

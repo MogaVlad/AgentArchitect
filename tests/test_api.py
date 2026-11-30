@@ -461,7 +461,6 @@ def test_one_problem_is_reported_once():
     assert len(store) == 1, [v["rule"] for v in store]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: a plain prompt that falls back to a saved answer isn't flagged as saved")
 def test_plain_prompt_saved_answer_is_flagged_when_the_model_fails():
     client, _ = _client()
 

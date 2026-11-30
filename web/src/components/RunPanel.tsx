@@ -41,6 +41,8 @@ interface Props {
   onRun: () => void
   onRunSource: () => void
   onSend: (text: string) => void
+  /** Sends the last follow-up again after the model failed on it. */
+  onRetry: () => void
   /** Only for agents the user created. */
   onDelete?: () => Promise<void>
   onStop: () => void
@@ -235,6 +237,8 @@ export default function RunPanel(props: Props) {
   const spaceName = spaceFilter
     ? plan.rooms.find((r) => r.id === spaceFilter)?.name ?? plan.corridors.find((c) => c.id === spaceFilter)?.name
     : null
+  // Failed follow-ups don't use up a turn, so they aren't counted.
+  const answered = run?.messages.filter((m) => m.role === 'agent' && !m.failed).length ?? 0
 
   const send = (text: string) => {
     const t = text.trim()
@@ -445,7 +449,7 @@ export default function RunPanel(props: Props) {
               </button>
               {agent.conversational && result.session_id && (
                 <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>
-                  Follow-up{run.messages.length > 0 && <span className="count">{run.messages.length / 2 | 0}</span>}
+                  Follow-up{answered > 0 && <span className="count">{answered}</span>}
                 </button>
               )}
             </div>
@@ -518,7 +522,13 @@ export default function RunPanel(props: Props) {
                   {run.messages.map((m, i) => (
                     <div key={i} className={`msg ${m.role}${m.failed ? ' failed' : ''}`}>
                       <span className="who">{m.role === 'user' ? 'You' : agent.name}</span>
+                      {m.note && <p className="saved-answer-note">{m.note}</p>}
                       {m.role === 'agent' ? <Markdown text={m.text} /> : m.text}
+                      {m.retry && i === run.messages.length - 1 && !run.sending && (
+                        <button className="button retry" onClick={props.onRetry}>
+                          <RotateCcw size={16} /> Retry
+                        </button>
+                      )}
                     </div>
                   ))}
                   {run.sending && (
