@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -44,6 +45,11 @@ WEB_DIST = os.path.join(ROOT, "web", "dist")
 PIPELINE = ["floor_plan_parser", "egress_validator", "evacuation_diagnoser", "exit_placement_advisor"]
 
 app = FastAPI(title="AgentArchitect API")
+if not config.DEMO_MODE:
+    # The local server answers only to its own names, so a website that points its
+    # domain at 127.0.0.1 (DNS rebinding) can't use it. "testserver" is the Host that
+    # FastAPI's TestClient sends. The online demo is served on Vercel's own domains.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
 _runner: Optional[AgentRunner] = None
 _sessions: Dict[str, Dict[str, Any]] = {}
 store = PlanStore(PLANS_DIR, USER_PLANS_DIR)
