@@ -423,3 +423,11 @@ def test_agent_without_tools_still_fails_plainly():
     assert result["success"] is False and result["response"] == ""
     assert result["error"].startswith("The API key was refused.")
     assert "INVALID_ARGUMENT" not in res.text
+
+def test_failed_plain_prompt_returns_a_plain_explanation_not_the_raw_error():
+    client, fake = _client()
+    fake.send_with_template = lambda *a, **k: "[Error: 429 RESOURCE_EXHAUSTED key=AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE12]"
+    ran = client.post("/api/templates/v1_check_egress/run", json={"data": "Office, one exit."}).json()
+    assert ran["failed"] is True and ran["response"] == ""
+    assert ran["model_issue"]["kind"] == "rate_limited"
+    assert "AIza" not in json.dumps(ran)

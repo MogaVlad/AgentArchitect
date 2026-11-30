@@ -1708,34 +1708,120 @@ details.rules ul {
   border-color: var(--line-strong);
 }
 
+/* ── Learning views and the builder: one centred column on drafting paper ── */
 .learn-view {
   grid-column: 2 / -1;
   min-height: 0;
   overflow-y: auto;
-  background: var(--sheet);
+  background-color: var(--sheet);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 .learn-head {
-  padding: 24px 32px 18px;
+  padding: 26px 32px 18px;
   border-bottom: 1px solid var(--line-strong);
   background: var(--panel);
 }
 
+/* With job buttons, they sit on the header's bottom edge like tabs. */
+.learn-head:has(.job-picker) {
+  padding-bottom: 0;
+}
+
+.learn-head-inner {
+  max-width: 1116px; /* the body's 1180 px minus its side padding */
+  margin: 0 auto;
+}
+
 .learn-head h2 {
-  margin: 0 0 4px;
-  font-size: 22px;
+  margin: 0 0 6px;
+  font-size: 26px;
   font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 .learn-head p {
   max-width: 78ch;
-  margin: 0 0 12px;
+  margin: 0 0 18px;
   color: var(--ink-2);
 }
 
+.kicker {
+  display: block;
+  margin-bottom: 4px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
 .learn-body {
-  max-width: 1100px;
-  padding: 22px 32px 40px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 26px 32px 48px;
+}
+
+.job-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: -1px;
+}
+
+.job-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px 10px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line-strong);
+  border-radius: 2px 2px 0 0;
+  background: none;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.job-button .step {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+
+.job-button:hover {
+  color: var(--ink);
+  background: var(--panel-raised);
+}
+
+.job-button[aria-pressed='true'] {
+  border-color: var(--line-strong);
+  border-bottom-color: var(--sheet);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.job-button[aria-pressed='true'] .step {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.section-title {
+  margin: 0 0 12px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.learn-body > section + section {
+  margin-top: 32px;
 }
 
 .field {
@@ -1811,52 +1897,278 @@ details.rules ul {
   width: auto;
 }
 
-.raw-answer {
-  margin-top: 22px;
-}
-
-.raw-answer h3,
-.compare-columns h3,
-.changes h3 {
+/* Prompt or agent: what changes, as numbered cards. */
+.change-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
   margin: 0;
-  font-size: 16px;
+  padding: 0;
+  list-style: none;
 }
 
-.raw-answer pre {
-  color: var(--ink);
-  font-family: 'Barlow', sans-serif;
-  font-size: 15px;
+.change-card {
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--ink-2);
+  border-radius: 2px;
+  background: var(--panel);
 }
 
+.change-no {
+  display: block;
+  margin-bottom: 6px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+.change-card h4 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.change-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+/* Side by side: two sheets, A (the prompt) and B (the agent). */
 .compare-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px;
+  gap: 20px;
+  align-items: stretch;
 }
 
-.column-sub {
-  margin: 0 0 4px;
+.compare-sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--panel);
+}
+
+.sheet-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.sheet-strip .tb-label {
+  display: block;
+}
+
+.sheet-strip b {
+  display: block;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sheet-letter {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--ink-2);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.sheet-note {
+  margin: 0;
+  padding: 10px 16px 0;
   font-size: 13px;
   color: var(--ink-3);
 }
 
-.changes {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line-strong);
+.compare-sheet .template-pre,
+.compare-sheet .definition {
+  flex: 1;
+  margin: 10px 16px 0;
 }
 
-.changes ul {
-  margin: 8px 0 16px;
-  padding-left: 20px;
+.compare-sheet .definition {
+  padding-top: 4px;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 16px 16px;
+}
+
+/* A prompt template as text, with its data slot marked. */
+.learn-view pre.template-pre {
+  margin: 0;
+  background: var(--sheet);
   color: var(--ink-2);
 }
 
-.changes li {
-  margin-bottom: 6px;
+.compare-sheet pre.template-pre {
+  margin: 10px 16px 0;
 }
 
-.changes b {
+.learn-view pre.template-pre.scroll {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.slot {
+  padding: 1px 4px;
+  border: 1px dashed var(--ink-2);
+  border-radius: 2px;
+  background: var(--panel-raised);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Plain prompting: three numbered steps. */
+.prompt-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.prompt-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--panel);
+}
+
+.learn-body > .answer-step {
+  display: block;
+  margin-top: 20px;
+}
+
+.step-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.step-title .step {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+.file-tag {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.step-hint {
+  margin: 6px 0 12px 36px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.data-box {
+  flex: 1;
+  min-height: 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--sheet);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.char-count {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.answer-step .error-box {
+  margin: 0 0 12px;
+}
+
+.answer-step .error-box .fix {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+}
+
+.answer-empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 2px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.learn-view pre.raw-text {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--sheet);
+  font-family: 'Barlow', sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.next-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.next-step p {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.next-step b {
   color: var(--ink);
 }
 
@@ -1945,7 +2257,8 @@ details.rules ul {
 }
 
 @media (max-width: 1024px) {
-  .compare-columns {
+  .compare-columns,
+  .prompt-steps {
     grid-template-columns: minmax(0, 1fr);
   }
   .learn-head,
