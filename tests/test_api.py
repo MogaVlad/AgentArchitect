@@ -438,7 +438,6 @@ def test_failed_plain_prompt_returns_a_plain_explanation_not_the_raw_error():
 
 # ── Known bugs (strict xfail: fixing the bug turns the suite red until the marker is removed) ──
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: one room with no door is reported as three critical findings")
 def test_one_problem_is_reported_once():
     client, _ = _client()
     box = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
