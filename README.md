@@ -112,7 +112,7 @@ The repository deploys to Vercel as a read-only demo for visitors. It turns itse
 To deploy:
 
 1. Push the repository to GitHub.
-2. On vercel.com, choose **Add New → Project** and import the repository. `vercel.json` and `pyproject.toml` already set the build (`npm run build` in `web/`), the FastAPI entry point (`api/app.py`) and Python 3.13. No other settings are needed.
+2. On vercel.com, choose **Add New → Project** and import the repository. `vercel.json` and `pyproject.toml` already set the build (`npm run build` in `web/`), the FastAPI entry point (`server.py`, which loads `api/app.py`) and Python 3.13. No other settings are needed.
 3. Deploy. Every later push deploys again.
 
 To try the demo on your own computer, start the API with `AA_DEMO=1` (in PowerShell: `$env:AA_DEMO="1"` before starting it). `AA_DEMO=0` turns the demo off even on Vercel.
@@ -255,7 +255,8 @@ npm run build
 ├── requirements.txt         # Python packages for the server
 ├── requirements-desktop.txt # Plus pywebview, for desktop.py
 ├── vercel.json              # Online demo: build command and function settings
-├── pyproject.toml           # Online demo: FastAPI entry point for Vercel
+├── pyproject.toml           # Online demo: points Vercel at server.py
+├── server.py                # Online demo: entry point that exposes the FastAPI app
 ├── .env                     # Your Gemini API key (not committed)
 │
 ├── engine/                  # Agent execution

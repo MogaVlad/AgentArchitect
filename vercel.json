@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "cd web && npm ci && npm run build",
   "functions": {
-    "api/app.py": {
+    "server.py": {
       "maxDuration": 120,
       "excludeFiles": "{web/node_modules/**,web/src/**,web/public/**,tests/**,scripts/**,assets/**,desktop.py,scratch.py,user_agents/**,user_plans/**,user_sources/**}"
     }
