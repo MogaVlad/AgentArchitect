@@ -81,13 +81,20 @@ Then open http://localhost:5173.
 
 To run everything from one process instead, build the UI once (`npm run build` in `web/`), start only the API, and open http://localhost:8000.
 
-### Or run the desktop app
+### Or run it as a desktop app
 
-The original PyQt6 window still works and still has the screens the web UI doesn't have yet:
+`desktop.py` opens the same interface in its own window instead of a browser tab. It starts the API itself, so you run one command:
 
 ```powershell
-venv\Scripts\python main.py
+venv\Scripts\python desktop.py
 ```
+
+- Use `venv\Scripts\pythonw desktop.py` to open only the window, without a console. The server log, including any `[model error]` lines, then goes to `%LOCALAPPDATA%\AgentArchitect\desktop.log`.
+- The first launch builds the web UI if needed (Node.js must be installed). After that, it rebuilds automatically whenever the files in `web/src` are newer than the last build.
+- The window keeps its own settings (theme, side bar widths, last plan) between launches. The title bar follows the light or dark theme.
+- It uses Microsoft Edge WebView2, which is part of Windows 10 and 11.
+
+The older PyQt6 window (`main.py`) is still in the project but no longer matches the web interface.
 
 ---
 
@@ -220,8 +227,9 @@ npm run build
 │       ├── plan.ts          # Geometry: bounds, locations, door angles
 │       └── wording.ts       # Plain-language names for tools and rules
 │
-├── main.py                  # Desktop app entry point (PyQt6)
-├── gui/                     # Desktop app screens
+├── desktop.py               # Desktop app: the web UI in its own window (pywebview)
+├── main.py                  # Older desktop app (PyQt6)
+├── gui/                     # Older desktop app screens
 ├── config.py                # P118 limits, paths, tool settings
 ├── requirements.txt         # Python packages
 ├── .env                     # Your Gemini API key (not committed)
@@ -252,7 +260,7 @@ npm run build
 - **Python** engine: tools, agent runner and Gemini client
 - **FastAPI** for the HTTP API
 - **React**, **TypeScript** and **Vite** for the web UI
-- **PyQt6** for the desktop app
+- **pywebview** (Edge WebView2) for the desktop window
 - **Google Gemini API** (`gemini-flash-latest` for agents and vision)
 - **ezdxf** for DXF parsing, **Pillow** for images
 

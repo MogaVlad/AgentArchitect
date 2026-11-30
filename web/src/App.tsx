@@ -21,6 +21,10 @@ type Theme = 'blueprint' | 'drafting'
 
 const EMPTY_PLAN = { id: '', name: '', rooms: [], corridors: [], doors: [], exits: [] }
 
+/** The desktop window's bridge; undefined in a normal browser. */
+const desktopApi = () =>
+  (window as unknown as { pywebview?: { api?: { set_dark_title_bar?: (dark: boolean) => void } } }).pywebview?.api
+
 function Brand() {
   return (
     <div className="brand">
@@ -59,6 +63,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('aa-theme', theme)
+    // In the desktop app (desktop.py), the window's title bar follows the theme.
+    const tellDesktop = () => desktopApi()?.set_dark_title_bar?.(theme === 'blueprint')
+    tellDesktop()
+    window.addEventListener('pywebviewready', tellDesktop)
+    return () => window.removeEventListener('pywebviewready', tellDesktop)
   }, [theme])
 
   const [attempt, setAttempt] = useState(0)
