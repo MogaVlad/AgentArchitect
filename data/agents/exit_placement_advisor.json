@@ -34,7 +34,7 @@
       "description": "Violations that would remain after applying all proposals"
     }
   ],
-  "tools": ["pathfinding", "p118_validator"],
+  "tools": ["pathfinding", "p118_validator", "exit_load"],
   "conversational": true,
   "conversation_guidelines": "Discuss trade-offs between proposals. When the engineer pushes back on a suggestion (budget, structural constraints, aesthetic concerns), offer alternative approaches. Be specific about locations: reference room IDs, wall positions, and exact measurements. Explain why each proposal resolves the violation it targets."
 }

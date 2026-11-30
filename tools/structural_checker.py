@@ -10,13 +10,12 @@ from models.violations import Violation
 from tools.pathfinding import _build_graph, _find_exit_nodes, _dijkstra, _extract_plan_data
 
 
-_violation_counter = 0
-
-
-def _next_id(prefix: str = "S") -> str:
-    global _violation_counter
-    _violation_counter += 1
-    return f"{prefix}{_violation_counter:03d}"
+def _numbered(violations: List[dict]) -> List[dict]:
+    """Ids S001, S002... per call, not from a shared counter: the same plan always gets
+    the same ids, even when two runs happen at once."""
+    for i, v in enumerate(violations, 1):
+        v["id"] = f"S{i:03d}"
+    return violations
 
 
 def _make_violation(
@@ -29,7 +28,7 @@ def _make_violation(
     threshold: float = None,
 ) -> dict:
     v = Violation(
-        id=_next_id(),
+        id="",  # set by _numbered
         rule=rule,
         article=article,
         severity=severity,
@@ -41,24 +40,53 @@ def _make_violation(
     return v.to_dict()
 
 
-def _bbox(polygon: list):
-    xs = [p[0] for p in polygon]
-    ys = [p[1] for p in polygon]
-    return min(xs), min(ys), max(xs), max(ys)
+MIN_OVERLAP_M2 = 0.01  # 10 x 10 cm: less than this is drawing noise, not an overlap
 
 
-def _bboxes_overlap(poly_a: list, poly_b: list) -> bool:
-    ax1, ay1, ax2, ay2 = _bbox(poly_a)
-    bx1, by1, bx2, by2 = _bbox(poly_b)
-    if ax2 <= bx1 or bx2 <= ax1 or ay2 <= by1 or by2 <= ay1:
-        return False
-    overlap_x = min(ax2, bx2) - max(ax1, bx1)
-    overlap_y = min(ay2, by2) - max(ay1, by1)
-    overlap_area = overlap_x * overlap_y
-    area_a = (ax2 - ax1) * (ay2 - ay1)
-    area_b = (bx2 - bx1) * (by2 - by1)
-    min_area = min(area_a, area_b) if min(area_a, area_b) > 0 else 1
-    return (overlap_area / min_area) > 0.1
+def _edges(polygon: list):
+    return list(zip(polygon, polygon[1:] + polygon[:1]))
+
+
+def _cross(o, a, b) -> float:
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def _crossing_x(p1, p2, q1, q2):
+    """x where two edges cross through each other's middle; None when they only touch or don't meet."""
+    d1, d2 = _cross(q1, q2, p1), _cross(q1, q2, p2)
+    if d1 * d2 < 0 and _cross(p1, p2, q1) * _cross(p1, p2, q2) < 0:
+        return p1[0] + d1 / (d1 - d2) * (p2[0] - p1[0])
+    return None
+
+
+def _spans(polygon: list, x: float):
+    """The y intervals inside the polygon on the vertical line at x."""
+    ys = sorted(a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0])
+                for a, b in _edges(polygon) if min(a[0], b[0]) < x < max(a[0], b[0]))
+    return list(zip(ys[::2], ys[1::2]))
+
+
+def _overlap_area(poly_a: list, poly_b: list) -> float:
+    """Area shared by two outlines (any simple polygons, L- and U-shapes included).
+
+    Cuts the plane into vertical strips at every vertex and edge crossing. Inside a strip no
+    edges meet, so the overlap is trapezoids, measured exactly at the strip's middle.
+    Shared walls and corners have no area, so they give 0.
+    """
+    xs = {p[0] for p in poly_a + poly_b}
+    for p1, p2 in _edges(poly_a):
+        for q1, q2 in _edges(poly_b):
+            x = _crossing_x(p1, p2, q1, q2)
+            if x is not None:
+                xs.add(x)
+    xs = sorted(xs)
+    area = 0.0
+    for x0, x1 in zip(xs, xs[1:]):
+        x = (x0 + x1) / 2
+        overlap = sum(max(0.0, min(a1, b1) - max(a0, b0))
+                      for a0, a1 in _spans(poly_a, x) for b0, b1 in _spans(poly_b, x))
+        area += overlap * (x1 - x0)
+    return area
 
 
 def detect_blocked_rooms(inputs: Dict) -> List[dict]:
@@ -86,7 +114,7 @@ def detect_blocked_rooms(inputs: Dict) -> List[dict]:
                     f"Room '{rname}' is blocked — no exits exist in the building."
                 ),
             ))
-        return violations
+        return _numbered(violations)
 
     for room in plan_data.get("rooms", []):
         rid = room["id"]
@@ -107,7 +135,7 @@ def detect_blocked_rooms(inputs: Dict) -> List[dict]:
                 ),
             ))
 
-    return violations
+    return _numbered(violations)
 
 
 def detect_dead_ends(inputs: Dict) -> List[dict]:
@@ -129,6 +157,8 @@ def detect_dead_ends(inputs: Dict) -> List[dict]:
         cid = corridor["id"]
         cname = corridor.get("name", cid)
         length = corridor.get("length", 0.0)
+        if cid in exit_nodes:
+            continue  # it holds an exit, so people in it can always leave
 
         neighbors = graph.get(cid, {})
         # Count connections to other corridors or exit nodes
@@ -148,7 +178,7 @@ def detect_dead_ends(inputs: Dict) -> List[dict]:
                 ),
                 measured=length,
             ))
-        elif len(corridor_or_exit_neighbors) == 1 and cid not in exit_nodes:
+        elif len(corridor_or_exit_neighbors) == 1:
             severity = "major" if length > 12.0 else "minor"
             violations.append(_make_violation(
                 rule="dead_end_corridor",
@@ -163,7 +193,7 @@ def detect_dead_ends(inputs: Dict) -> List[dict]:
                 threshold=12.0,
             ))
 
-    return violations
+    return _numbered(violations)
 
 
 def detect_anomalies(inputs: Dict) -> List[dict]:
@@ -211,10 +241,10 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
     for corridor in plan_data.get("corridors", []):
         cid = corridor["id"]
         cname = corridor.get("name", cid)
-        width = corridor.get("width", 0.0)
+        width = corridor.get("width")
         length = corridor.get("length", 0.0)
 
-        if width <= 0:
+        if width is not None and width <= 0:  # a missing width is the validator's missing_data
             violations.append(_make_violation(
                 rule="anomaly_zero_width_corridor",
                 article="N/A",
@@ -238,7 +268,7 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
                 measured=length,
             ))
 
-    # Check for overlapping rooms/corridors (bounding-box test)
+    # Check for overlapping rooms/corridors (by their outlines; shared walls don't count)
     all_polys = []
     for r in plan_data.get("rooms", []):
         poly = r.get("polygon", [])
@@ -253,7 +283,8 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
         for j in range(i + 1, len(all_polys)):
             id_a, name_a, type_a, poly_a = all_polys[i]
             id_b, name_b, type_b, poly_b = all_polys[j]
-            if _bboxes_overlap(poly_a, poly_b):
+            area = _overlap_area(poly_a, poly_b)
+            if area > MIN_OVERLAP_M2:
                 violations.append(_make_violation(
                     rule="anomaly_overlapping_spaces",
                     article="N/A",
@@ -261,8 +292,8 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
                     location=f"{id_a}, {id_b}",
                     description=(
                         f"{type_a.title()} '{name_a}' ({id_a}) and "
-                        f"{type_b.title()} '{name_b}' ({id_b}) have overlapping "
-                        f"bounding boxes — verify spatial layout."
+                        f"{type_b.title()} '{name_b}' ({id_b}) overlap by about "
+                        f"{area:.2f} m² — verify spatial layout."
                     ),
                 ))
 
@@ -297,18 +328,17 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
 
     for door in plan_data.get("doors", []):
         did = door.get("id", "")
-        connects = door.get("connects", [])
-        for node_id in connects:
-            if node_id not in all_node_ids:
-                violations.append(_make_violation(
-                    rule="anomaly_invalid_reference",
-                    article="N/A",
-                    severity="minor",
-                    location=did,
-                    description=(
-                        f"Door '{did}' references nonexistent room/corridor "
-                        f"'{node_id}'."
-                    ),
-                ))
+        unknown = [n for n in door.get("connects", []) if n not in all_node_ids]
+        if unknown:  # one finding per door, so merging by (rule, location) loses nothing
+            violations.append(_make_violation(
+                rule="anomaly_invalid_reference",
+                article="N/A",
+                severity="minor",
+                location=did,
+                description=(
+                    f"Door '{did}' references nonexistent room/corridor "
+                    + ", ".join(f"'{n}'" for n in unknown) + "."
+                ),
+            ))
 
-    return violations
+    return _numbered(violations)

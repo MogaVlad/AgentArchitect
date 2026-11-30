@@ -60,6 +60,8 @@ class ToolRegistry:
                 except Exception as e:
                     results.append({"id": "ERR", "rule": "checker_error", "severity": "info",
                                     "location": "building", "description": f"{fn.__name__} failed: {e}"})
+            for i, v in enumerate(results, 1):  # S001... across all three, the same on every run
+                v["id"] = f"S{i:03d}"
             return results
 
         def gemini_vision_parse(inputs):
