@@ -4,6 +4,8 @@ import os
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
@@ -11,6 +13,7 @@ from fastapi.testclient import TestClient
 import api.app as api_app
 from api.plans import PlanStore
 from engine.runner import AgentRunner
+from llm.gemini_client import GeminiClient
 
 
 class _FakeClient:
@@ -431,3 +434,42 @@ def test_failed_plain_prompt_returns_a_plain_explanation_not_the_raw_error():
     assert ran["failed"] is True and ran["response"] == ""
     assert ran["model_issue"]["kind"] == "rate_limited"
     assert "AIza" not in json.dumps(ran)
+
+
+# ── Known bugs (strict xfail: fixing the bug turns the suite red until the marker is removed) ──
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: one room with no door is reported as three critical findings")
+def test_one_problem_is_reported_once():
+    client, _ = _client()
+    box = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    plan = {
+        "name": "Doorless store",
+        "rooms": [
+            {"id": "R1", "name": "Office A", "polygon": box(2, 2, 7, 7), "area": 25, "occupancy": 5},
+            {"id": "R3", "name": "Store", "polygon": box(16, 2, 19, 7), "area": 15, "occupancy": 2},
+        ],
+        "corridors": [{"id": "C1", "name": "Corridor", "polygon": box(0, 0, 20, 2), "length": 20, "width": 1.8}],
+        "doors": [{"id": "D1", "connects": ["R1", "C1"], "width": 1.0, "position": [4.5, 2]}],
+        "exits": [{"id": "E1", "room_id": "C1", "width": 1.2, "position": [0, 1]}],
+    }
+    added = client.post("/api/plans", json={"filename": "doorless.json", "content": json.dumps(plan)}).json()
+    _, result = _run(client, "egress_validator", plan_id=added["id"])
+    # The store has no door: one critical problem, whichever tool reports it.
+    store = [v for v in result["violations"] if v["location"] == "R3" and v["severity"] == "critical"]
+    assert len(store) == 1, [v["rule"] for v in store]
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: a plain prompt that falls back to a saved answer isn't flagged as saved")
+def test_plain_prompt_saved_answer_is_flagged_when_the_model_fails():
+    client, _ = _client()
+
+    class _DownModel(GeminiClient):
+        def send_prompt(self, *a, **k):
+            return "[Error: 503 UNAVAILABLE]"
+
+    api_app._runner = AgentRunner(_DownModel())
+    with open(os.path.join(api_app.PLANS_DIR, "example_office.json"), "r", encoding="utf-8") as f:
+        office = json.dumps(json.load(f), indent=2)  # the form its saved answers were recorded under
+    ran = client.post("/api/templates/v1_check_egress/run", json={"data": office}).json()
+    assert ran["response"]  # the saved answer is shown...
+    assert ran.get("saved") is True  # ...and labelled as saved

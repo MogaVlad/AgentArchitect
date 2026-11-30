@@ -7,6 +7,8 @@ import sys
 import os
 import json
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from models.agent_definition import AgentDefinition
@@ -573,6 +575,14 @@ def test_domain_relevance_validator():
     assert "civil-engineering" in msg.lower()
 
     print("PASS: test_domain_relevance_validator")
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: one everyday word (food, stock) rejects an agent that is clearly about fire safety")
+def test_engineering_agent_with_an_everyday_word_is_accepted():
+    from engine.prompt_builder import validate_domain_relevance
+
+    ok, msg = validate_domain_relevance("Food court egress checker", "Check exits and travel distance in a food court", [])
+    assert ok, msg
 
 
 def test_full_pipeline_with_llm():
