@@ -2,20 +2,8 @@ Third-Party Licenses
 ====================
 
 This file lists the licenses of the third-party libraries used directly
-by AgentArchitect. For the full text of the GPL-3.0 license (which also
-applies to this project via PyQt6), see the LICENSE file in the repository root.
-
-
-================================================================================
-PyQt6  6.11.0
-License: GPL-3.0-only
-================================================================================
-
-PyQt6 is licensed under the GNU General Public License v3.0.
-The full license text is in the LICENSE file at the root of this repository
-and at https://www.gnu.org/licenses/gpl-3.0.txt
-
-Copyright (c) Riverbank Computing Limited
+by AgentArchitect. AgentArchitect's own license (GPL-3.0) is in the LICENSE
+file in the repository root.
 
 
 ================================================================================

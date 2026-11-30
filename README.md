@@ -42,7 +42,7 @@ cd polihack-v19-bmvp
 
 ### 2. Create a virtual environment and install the Python packages
 
-A virtual environment keeps the project's packages tied to one Python. Without one, `python` may start a different installed version that doesn't have the packages, and you get errors like `No module named 'PyQt6'`.
+A virtual environment keeps the project's packages tied to one Python. Without one, `python` may start a different installed version that doesn't have the packages, and you get errors like `No module named 'fastapi'`.
 
 ```powershell
 py -3.13 -m venv venv
@@ -97,8 +97,6 @@ The first launch puts an **AgentArchitect shortcut on your desktop**. From then 
 - The window opens at once on a start-up screen while the interface is built (if needed) and the server starts. The first build needs Node.js. After that, it rebuilds automatically whenever the files in `web/src` are newer than the last build.
 - The window keeps its own settings (theme, side bar widths, last plan) between launches. The title bar follows the light or dark theme.
 - It uses Microsoft Edge WebView2, which is part of Windows 10 and 11.
-
-The older PyQt6 window (`main.py`) is still in the project but no longer matches the web interface.
 
 ---
 
@@ -232,8 +230,6 @@ npm run build
 │       └── wording.ts       # Plain-language names for tools and rules
 │
 ├── desktop.py               # Desktop app: the web UI in its own window (pywebview)
-├── main.py                  # Older desktop app (PyQt6)
-├── gui/                     # Older desktop app screens
 ├── config.py                # P118 limits, paths, tool settings
 ├── requirements.txt         # Python packages
 ├── .env                     # Your Gemini API key (not committed)
