@@ -11,7 +11,7 @@ import PlanPicker from './components/PlanPicker'
 import SourcePicker from './components/SourcePicker'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
-import type { Agent, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
+import type { Agent, AppInfo, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
 
 const SOURCE_AGENT = 'egress_validator' // its findings feed the agents that take a violations input
 const PARSER = 'floor_plan_parser' // runs on a drawing (DXF, PDF, image, JSON) instead of a floor plan
@@ -71,6 +71,11 @@ export default function App() {
   }, [theme])
 
   const [attempt, setAttempt] = useState(0)
+  // What the server allows; the online demo is read-only. Assume a full app until told otherwise.
+  const [info, setInfo] = useState<AppInfo>({ demo: false, model: true, follow_ups: true })
+  useEffect(() => {
+    api.getInfo().then(setInfo).catch(() => {})
+  }, [attempt])
   useEffect(() => {
     Promise.all([api.getPlans(), api.getAgents(), api.getSources()])
       .then(([p, a, src]) => {
@@ -343,7 +348,16 @@ export default function App() {
           </button>
         )}
         <Brand />
+        {info.demo && (
+          <span
+            className="demo-badge"
+            title="This online demo shows the example plans with saved answers. It doesn't call the model, and you can't add plans, drawings or agents."
+          >
+            Online demo
+          </span>
+        )}
         <PlanPicker
+          readOnly={info.demo}
           plans={plans}
           hiddenExamples={hiddenExamples}
           selectedId={planId}
@@ -417,6 +431,7 @@ export default function App() {
           runs={Object.fromEntries(agents.map((a) => [a.id, runs[key(a.id)]]))}
           learnView={learnView}
           building={building}
+          canBuild={!info.demo}
           onSelect={selectAgent}
           onLearn={(v) => {
             setBuilding(false)
@@ -516,10 +531,11 @@ export default function App() {
                         onSelect={setSourceId}
                         onAdd={addSourceFile}
                         onRemove={removeSourceEntry}
+                        readOnly={info.demo}
                       />
                     ),
                     name: sources.find((x) => x.id === sourceId)?.name ?? null,
-                    onSave: saveParsedPlan,
+                    onSave: info.demo ? undefined : saveParsedPlan,
                   }
                 : null
             }
@@ -540,6 +556,7 @@ export default function App() {
               setSelectedFinding(id === selectedFinding ? null : id)
             }}
             onClearSpaceFilter={() => setSpaceFilter(null)}
+            followUps={info.follow_ups}
           />
         ) : (
           <section className="panel" id="run-panel" aria-busy="true" />

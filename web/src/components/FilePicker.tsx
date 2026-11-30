@@ -27,6 +27,8 @@ interface Props {
   /** Extra controls under the add button (e.g. "Show hidden examples"). */
   footer?: (run: (fn: () => Promise<void>) => void, busy: boolean) => ReactNode
   className?: string
+  /** The online demo: pick only; no adding or removing. */
+  readOnlyNote?: string
 }
 
 /** A dropdown of files the app keeps: pick one, add one from disk, remove ones you don't need. */
@@ -140,7 +142,7 @@ export default function FilePicker(props: Props) {
                           </span>
                         </span>
                       </button>
-                      {p.removal === 'hide' ? (
+                      {props.readOnlyNote ? null : p.removal === 'hide' ? (
                         <button
                           className="icon-button"
                           aria-label={`Hide ${p.name}`}
@@ -173,13 +175,19 @@ export default function FilePicker(props: Props) {
             </p>
           )}
 
-          <div className="plan-footer">
-            <button className="button" disabled={busy} onClick={() => fileRef.current?.click()}>
-              <Plus size={16} /> {props.addLabel}
-            </button>
-            <p className="plan-hint">{props.hint}</p>
-            {props.footer?.((fn) => void run(fn), busy)}
-          </div>
+          {props.readOnlyNote ? (
+            <div className="plan-footer">
+              <p className="plan-hint">{props.readOnlyNote}</p>
+            </div>
+          ) : (
+            <div className="plan-footer">
+              <button className="button" disabled={busy} onClick={() => fileRef.current?.click()}>
+                <Plus size={16} /> {props.addLabel}
+              </button>
+              <p className="plan-hint">{props.hint}</p>
+              {props.footer?.((fn) => void run(fn), busy)}
+            </div>
+          )}
 
           <input
             ref={fileRef}

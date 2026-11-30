@@ -47,13 +47,25 @@ app = FastAPI(title="AgentArchitect API")
 _runner: Optional[AgentRunner] = None
 _sessions: Dict[str, Dict[str, Any]] = {}
 store = PlanStore(PLANS_DIR, USER_PLANS_DIR)
-sources = SourceStore(USER_SOURCES_DIR)
+# Online demo: nothing is written to disk, and without an API key the model is never called.
+DEMO = config.DEMO_MODE
+MODEL_ON = not DEMO or bool(config.GEMINI_API_KEY)
+DEMO_READ_ONLY = "This isn't available in the online demo. Download the app to use your own plans, drawings and agents."
+# In the demo, the example plans double as read-only drawings for the Floor Plan Parser.
+sources = SourceStore(PLANS_DIR if DEMO else USER_SOURCES_DIR)
+
+
+def _writable() -> None:
+    """Refuse changes in the online demo (its disk is read-only and shared by every visitor)."""
+    if DEMO:
+        raise HTTPException(403, DEMO_READ_ONLY)
 
 
 def runner() -> AgentRunner:
     global _runner
     if _runner is None:
         _runner = AgentRunner()
+        _runner.use_model = MODEL_ON
     return _runner
 
 
@@ -76,6 +88,12 @@ def _get_agent(agent_id: str) -> AgentDefinition:
         if a["id"] == agent_id:
             return AgentDefinition.from_dict(a)
     raise HTTPException(404, f"No agent with id '{agent_id}'")
+
+
+@app.get("/api/info")
+def info():
+    """What this server allows: the UI hides what the online demo can't do."""
+    return {"demo": DEMO, "model": MODEL_ON, "follow_ups": not DEMO}
 
 
 @app.get("/api/agents")
@@ -121,6 +139,7 @@ def _agent_slug(name: str) -> str:
 
 @app.post("/api/agents")
 def create_agent(req: NewAgentRequest):
+    _writable()
     """Save a user-built agent to user_agents/, with the desktop builder's checks."""
     name = req.name.strip()
     goal = req.goal.strip()
@@ -180,6 +199,7 @@ def create_agent(req: NewAgentRequest):
 
 @app.delete("/api/agents/{agent_id}")
 def delete_agent(agent_id: str):
+    _writable()
     """Delete an agent the user built. Built-in agents can't be deleted."""
     for directory in (USER_AGENTS_DIR,):
         if not os.path.isdir(directory):
@@ -225,6 +245,7 @@ class AddPlanRequest(BaseModel):
 
 @app.post("/api/plans")
 def add_plan(req: AddPlanRequest):
+    _writable()
     """Copy a floor plan JSON chosen by the user into user_plans/."""
     if not req.filename.lower().endswith(".json"):
         raise HTTPException(
@@ -240,6 +261,7 @@ def add_plan(req: AddPlanRequest):
 
 @app.delete("/api/plans/{plan_id}")
 def remove_plan(plan_id: str):
+    _writable()
     """Delete a plan the user added (its copy only), or hide an example plan."""
     try:
         return {"result": store.remove(plan_id)}
@@ -249,6 +271,7 @@ def remove_plan(plan_id: str):
 
 @app.post("/api/plans/restore-examples")
 def restore_examples():
+    _writable()
     store.restore_examples()
     return store.list()
 
@@ -296,6 +319,7 @@ class AddSourceRequest(BaseModel):
 
 @app.post("/api/sources")
 def add_source(req: AddSourceRequest):
+    _writable()
     """Copy a drawing chosen by the user into user_sources/."""
     try:
         return sources.add(req.filename, req.data_base64)
@@ -305,6 +329,7 @@ def add_source(req: AddSourceRequest):
 
 @app.delete("/api/sources/{source_id}")
 def remove_source(source_id: str):
+    _writable()
     """Delete the app's copy of a drawing; the user's original file is untouched."""
     try:
         sources.remove(source_id)
@@ -425,10 +450,20 @@ def extract_parsed_plan(
     tool_results: Dict[str, Any], outputs: Dict[str, Any], source_name: str,
 ) -> Dict[str, Any]:
     """The plan a parser run produced. The DXF parser's exact geometry wins over the
-    model's JSON. The plan is validated; a generic name becomes the drawing's name."""
+    model's JSON; a JSON drawing that is already a floor plan is the last resort (for
+    example when the answer is a saved prose summary). The plan is validated; a generic
+    name becomes the drawing's name."""
     plan, parsed_by = _find_plan_dict(tool_results.get("dxf_parser")), "dxf_parser"
     if not plan:
         plan, parsed_by = _find_plan_dict({k: v for k, v in outputs.items() if k != "response"}), "model"
+    if not plan and source_name.lower().endswith(".json"):
+        path = sources.path(source_name)
+        if path:
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    plan, parsed_by = _find_plan_dict(json.load(f)), "json"
+            except (OSError, json.JSONDecodeError, ValueError):
+                plan = None
     if not plan:
         return {"parsed_plan": None, "parsed_by": None, "parse_error": "The parser produced no floor plan."}
     plan = dict(plan)
@@ -459,7 +494,7 @@ def run_agent(agent_id: str, req: RunRequest):
                 result.error if result.error and result.error.startswith("[Error") else None
             )
             model_issue = describe_model_error(raw_model_error, GeminiClient.MODEL) if raw_model_error else None
-            if raw_model_error:
+            if raw_model_error and raw_model_error != AgentRunner.MODEL_OFF:
                 print(f"[model error] {agent.id}: {redact(raw_model_error)}", flush=True)
             metrics = ToolRegistry().get_tool("metrics")({"violations": violations})
             parsed = extract_parsed_plan(result.tool_results, result.outputs, req.source_id) if req.source_id else {}
@@ -513,7 +548,7 @@ def run_agent(agent_id: str, req: RunRequest):
                 "session_id": None,
             }
             payload.update(parsed)
-            if result.success and agent.conversational and answer_source != "tools":
+            if result.success and agent.conversational and answer_source != "tools" and not DEMO:
                 conv = ConversationManager(agent, runner().client)
                 conv.initialize(
                     PromptBuilder.build_system_prompt(agent, result.tool_results),
@@ -559,6 +594,7 @@ def _session(session_id: str) -> ConversationManager:
 
 @app.post("/api/sessions/{session_id}/messages")
 def send_message(session_id: str, req: MessageRequest):
+    _writable()
     conv = _session(session_id)
     text = req.message.strip()
     if not text:
@@ -569,6 +605,7 @@ def send_message(session_id: str, req: MessageRequest):
 
 @app.post("/api/sessions/{session_id}/retry")
 def retry_message(session_id: str):
+    _writable()
     conv = _session(session_id)
     reply = conv.retry_last_followup()
     if reply is None:
@@ -625,12 +662,59 @@ def run_template(name: str, req: TemplateRunRequest):
     """Legacy prompting: fill the template with pasted data and send it once. No tools, no follow-up."""
     if not req.data.strip():
         raise HTTPException(400, "Paste some data for the template first.")
-    response = runner().client.send_with_template(_template_path(name), req.data)
+    path = _template_path(name)
+    if not MODEL_ON:
+        return _saved_template_answer(name, req.data)
+    response = runner().client.send_with_template(path, req.data)
     if response.startswith("[Error"):
         # The raw error stays in the server log (keys removed); the page gets a plain explanation.
         print(f"[model error] template {name}: {redact(response)}", flush=True)
         return {"response": "", "failed": True, "model_issue": describe_model_error(response, GeminiClient.MODEL)}
     return {"response": response, "failed": False, "model_issue": None}
+
+
+def _example_plans() -> List[Dict[str, Any]]:
+    plans = []
+    for fname in sorted(os.listdir(PLANS_DIR)):
+        if fname.endswith(".json"):
+            with open(os.path.join(PLANS_DIR, fname), "r", encoding="utf-8") as f:
+                plans.append(json.load(f))
+    return plans
+
+
+def _saved_template_answer(name: str, data: str) -> Dict[str, Any]:
+    """The online demo's plain prompting: the saved answer for this template and data.
+    Pasted plan JSON is matched to an example plan by content, since a browser formats
+    the same plan slightly differently (10 instead of 10.0)."""
+    from engine.cache import L2ResponseCache
+
+    cache = L2ResponseCache()
+    lookup = data
+    try:
+        pasted = json.loads(data)
+        for plan in _example_plans():
+            if pasted == plan:
+                lookup = json.dumps(plan, indent=2)  # the form the answers were saved under
+                break
+    except (json.JSONDecodeError, ValueError):
+        pass
+    saved = cache.get_cached(name, lookup)
+    if saved:
+        return {"response": saved, "failed": False, "model_issue": None, "saved": True}
+    covered = [p.get("name", "") for p in _example_plans() if cache.get_cached(name, json.dumps(p, indent=2))]
+    where = (f" It has one for {', '.join(covered)}: pick it in the Floor plan menu, paste it and send."
+             if covered else "")
+    return {
+        "response": "",
+        "failed": True,
+        "saved": False,
+        "model_issue": {
+            "kind": "demo",
+            "title": "No saved answer for this data",
+            "detail": "This online demo doesn't call the model, so it can only show answers saved for the example plans." + where,
+            "fix": "",
+        },
+    }
 
 
 @app.get("/api/comparisons")

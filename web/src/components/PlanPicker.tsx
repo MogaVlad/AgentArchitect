@@ -7,12 +7,14 @@ interface Props {
   selectedId: string | null
   onSelect: (id: string) => void
   onAdd: (file: File) => Promise<void>
+  /** Online demo: choose only, no adding or removing. */
+  readOnly?: boolean
   onRemove: (plan: PlanSummary) => Promise<void>
   onRestoreExamples: () => Promise<void>
 }
 
 /** The floor plan dropdown in the top bar: ready plans the agents can review. */
-export default function PlanPicker({ plans, hiddenExamples, selectedId, onSelect, onAdd, onRemove, onRestoreExamples }: Props) {
+export default function PlanPicker({ plans, hiddenExamples, selectedId, onSelect, onAdd, onRemove, readOnly, onRestoreExamples }: Props) {
   return (
     <FilePicker
       label="Floor plan"
@@ -35,6 +37,7 @@ export default function PlanPicker({ plans, hiddenExamples, selectedId, onSelect
         </>
       )}
       onSelect={onSelect}
+      readOnlyNote={readOnly ? 'The online demo uses the example plans. Download the app to add your own.' : undefined}
       onAdd={onAdd}
       onRemove={(item) => onRemove(plans.find((p) => p.id === item.id)!)}
       footer={(run, busy) =>

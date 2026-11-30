@@ -6,6 +6,8 @@ interface Props {
   selectedId: string | null
   onSelect: (id: string) => void
   onAdd: (file: File) => Promise<void>
+  /** Online demo: choose only, no adding or removing. */
+  readOnly?: boolean
   onRemove: (source: Source) => Promise<void>
 }
 
@@ -13,7 +15,7 @@ const size = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
 /** The Floor Plan Parser's dropdown: drawings to convert into floor plans. */
-export default function SourcePicker({ sources, selectedId, onSelect, onAdd, onRemove }: Props) {
+export default function SourcePicker({ sources, selectedId, onSelect, onAdd, onRemove, readOnly }: Props) {
   return (
     <FilePicker
       className="source-picker"
@@ -31,6 +33,7 @@ export default function SourcePicker({ sources, selectedId, onSelect, onAdd, onR
         </>
       )}
       onSelect={onSelect}
+      readOnlyNote={readOnly ? 'The online demo reads the example plans as drawings. Download the app to parse your own DXF, PDF or image files.' : undefined}
       onAdd={onAdd}
       onRemove={(item) => onRemove(sources.find((s) => s.id === item.id)!)}
     />

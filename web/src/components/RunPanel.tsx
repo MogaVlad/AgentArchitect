@@ -25,8 +25,8 @@ export interface Chain {
 export interface SourceTarget {
   picker: ReactNode
   name: string | null
-  /** Saves the parsed plan as a floor plan; resolves with its name. */
-  onSave: () => Promise<string>
+  /** Saves the parsed plan as a floor plan; resolves with its name. Absent in the online demo. */
+  onSave?: () => Promise<string>
 }
 
 interface Props {
@@ -46,6 +46,8 @@ interface Props {
   onStop: () => void
   onSelectFinding: (id: string) => void
   onClearSpaceFilter: () => void
+  /** False in the online demo: no follow-up questions. */
+  followUps?: boolean
 }
 
 type Tab = 'findings' | 'report' | 'ask'
@@ -60,6 +62,20 @@ function DemoNotice({
   place: 'findings' | 'report'
   source: 'saved' | 'tools'
 }) {
+  if (issue?.kind === 'demo') {
+    return (
+      <div className="demo-notice" role="note">
+        <strong>{source === 'tools' ? 'Online demo: report from the tools' : 'Online demo: a saved answer'}</strong>
+        <p>
+          {source === 'tools'
+            ? "This demo doesn't call the model, and this plan has no saved answer, so the report was written by the app from the tool results alone. Everything in it was measured just now."
+            : place === 'findings'
+              ? "This demo doesn't call the model. The findings below were measured just now by the tools. The written report is a saved answer recorded for this example plan."
+              : "This demo doesn't call the model. The report below is a saved answer recorded for this example plan. The findings were measured just now by the tools."}
+        </p>
+      </div>
+    )
+  }
   const text =
     source === 'tools'
       ? 'There is no saved answer for this plan, so the report was written by the app from the tool results alone. The findings and the report are current and measured, but there is no analysis by the model this time, and no follow-up questions.'
@@ -73,7 +89,7 @@ function DemoNotice({
         {issue ? `${issue.title}. ${issue.detail} ` : ''}
         {text}
       </p>
-      {issue && <p className="fix">To get a live answer: {issue.fix}</p>}
+      {issue?.fix && <p className="fix">To get a live answer: {issue.fix}</p>}
     </div>
   )
 }
@@ -331,7 +347,7 @@ export default function RunPanel(props: Props) {
                 <ol>
                   <li>A DXF is read exactly by the DXF parser. PDFs and images are described by the vision model.</li>
                   <li>The result is drawn on the sheet as a preview.</li>
-                  <li>You can save it as a floor plan for the other agents to review.</li>
+                  {source.onSave && <li>You can save it as a floor plan for the other agents to review.</li>}
                 </ol>
               </>
             ) : (
@@ -341,7 +357,7 @@ export default function RunPanel(props: Props) {
                 <ol>
                   {agent.tools.length > 0 && <li>It measures the plan with {toolList(agent.tools)}.</li>}
                   <li>The model writes a report grounded in those measurements.</li>
-                  {agent.conversational && <li>You can ask follow-up questions about the result.</li>}
+                  {agent.conversational && props.followUps !== false && <li>You can ask follow-up questions about the result.</li>}
                 </ol>
               </>
             )}
@@ -375,9 +391,11 @@ export default function RunPanel(props: Props) {
                 <p>
                   {result.parsed_by === 'dxf_parser'
                     ? 'Exact geometry from the DXF file, shown on the sheet.'
-                    : 'Read by the model from the drawing, so check it on the sheet before relying on it.'}
+                    : result.parsed_by === 'json'
+                      ? 'The JSON file is already a floor plan, so it is shown on the sheet as it is.'
+                      : 'Read by the model from the drawing, so check it on the sheet before relying on it.'}
                 </p>
-                {saved && 'name' in saved ? (
+                {!source.onSave ? null : saved && 'name' in saved ? (
                   <p className="saved" role="status">
                     <CircleCheck size={16} /> Saved as <b>{saved.name}</b>. It is selected in the Floor plan menu.
                   </p>
@@ -388,7 +406,7 @@ export default function RunPanel(props: Props) {
                     onClick={async () => {
                       setSaving(true)
                       try {
-                        setSaved({ name: await source.onSave() })
+                        setSaved({ name: await source.onSave!() })
                       } catch (e) {
                         setSaved({ error: (e as Error).message })
                       } finally {

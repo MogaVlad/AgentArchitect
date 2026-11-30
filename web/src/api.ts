@@ -1,4 +1,4 @@
-import type { Agent, Comparison, FloorPlan, ModelIssue, NewAgent, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, ToolInfo, Violation } from './types'
+import type { Agent, AppInfo, Comparison, FloorPlan, ModelIssue, NewAgent, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, ToolInfo, Violation } from './types'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -41,6 +41,8 @@ export const previewPlan = (plan: FloorPlan) =>
   }).then((r) => json<{ valid: boolean; error: string | null; travel_distances: Record<string, number | null> }>(r))
 
 // ── Drawings for the Floor Plan Parser ──
+
+export const getInfo = () => fetch('/api/info').then((r) => json<AppInfo>(r))
 
 export const getSources = () => fetch('/api/sources').then((r) => json<{ sources: Source[] }>(r))
 
@@ -121,7 +123,7 @@ export const runTemplate = (name: string, data: string) =>
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data }),
-  }).then((r) => json<{ response: string; failed: boolean; model_issue?: ModelIssue | null }>(r))
+  }).then((r) => json<{ response: string; failed: boolean; saved?: boolean; model_issue?: ModelIssue | null }>(r))
 
 export const getComparisons = () => fetch('/api/comparisons').then((r) => json<Comparison[]>(r))
 

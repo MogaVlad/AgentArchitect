@@ -18,8 +18,13 @@ class AgentRunner:
     Falls back to cached responses when the API is unavailable.
     """
 
+    # Stands in for the model's answer when the model is switched off (online demo).
+    MODEL_OFF = "[Error: model off] The online demo doesn't call the model."
+
     def __init__(self, gemini_client: Optional[GeminiClient] = None):
         self.client = gemini_client or GeminiClient()
+        # False in the online demo without an API key: answers come from the saved ones only.
+        self.use_model = True
         self.prompt_builder = PromptBuilder()
         self.registry = ToolRegistry()
         self.cache = ResponseCache()
@@ -46,16 +51,22 @@ class AgentRunner:
         system_prompt = self.prompt_builder.build_system_prompt(definition, tool_results)
         user_prompt = self.prompt_builder.build_user_prompt(inputs)
 
-        _status("Calling LLM...")
-        response = self.client.send_with_context(
-            system_prompt,
-            user_prompt,
-            status_callback=_status,
-            timeout_seconds=GeminiClient.REQUEST_TIMEOUT_SECONDS,
-        )
+        if self.use_model:
+            _status("Calling LLM...")
+            response = self.client.send_with_context(
+                system_prompt,
+                user_prompt,
+                status_callback=_status,
+                timeout_seconds=GeminiClient.REQUEST_TIMEOUT_SECONDS,
+            )
+        else:
+            _status("Demo mode: using saved answers")
+            response = self.MODEL_OFF
 
         if self._is_error(response):
-            if "timeout" in response.lower():
+            if not self.use_model:
+                pass  # nothing failed: the demo never asks the model
+            elif "timeout" in response.lower():
                 _status("LLM timed out — checking cache...")
             else:
                 _status("LLM unavailable, checking cache...")
