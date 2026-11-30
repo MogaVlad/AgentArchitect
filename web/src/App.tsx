@@ -48,6 +48,7 @@ export default function App() {
   const [preview, setPreview] = useState<PlanDetail | null>(null)
   const [learnView, setLearnView] = useState<LearnView | null>(null)
   const [building, setBuilding] = useState(false)
+  const [legacyTemplate, setLegacyTemplate] = useState<string | null>(null) // set by "Try it as a plain prompt"
   const [selectedFinding, setSelectedFinding] = useState<string | null>(null)
   const [spaceFilter, setSpaceFilter] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -429,8 +430,23 @@ export default function App() {
           />
         )}
 
-        {learnView === 'legacy' && <LegacyView plan={planDetail?.plan ?? null} />}
-        {learnView === 'compare' && <CompareView onOpenAgent={selectAgent} />}
+        {learnView === 'legacy' && (
+          <LegacyView
+            key={legacyTemplate ?? ''}
+            plan={planDetail?.plan ?? null}
+            initialTemplate={legacyTemplate}
+            onOpenAgent={selectAgent}
+          />
+        )}
+        {learnView === 'compare' && (
+          <CompareView
+            onOpenAgent={selectAgent}
+            onTryPrompt={(template) => {
+              setLegacyTemplate(template)
+              setLearnView('legacy')
+            }}
+          />
+        )}
         {!learnView && !building && (
           <>
 

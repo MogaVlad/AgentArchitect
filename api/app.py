@@ -626,7 +626,11 @@ def run_template(name: str, req: TemplateRunRequest):
     if not req.data.strip():
         raise HTTPException(400, "Paste some data for the template first.")
     response = runner().client.send_with_template(_template_path(name), req.data)
-    return {"response": response, "failed": response.startswith("[Error")}
+    if response.startswith("[Error"):
+        # The raw error stays in the server log (keys removed); the page gets a plain explanation.
+        print(f"[model error] template {name}: {redact(response)}", flush=True)
+        return {"response": "", "failed": True, "model_issue": describe_model_error(response, GeminiClient.MODEL)}
+    return {"response": response, "failed": False, "model_issue": None}
 
 
 @app.get("/api/comparisons")
