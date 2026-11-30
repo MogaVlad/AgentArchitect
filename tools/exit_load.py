@@ -7,7 +7,9 @@ equally near (exits with no position in one space all sit at its centre), the
 room's people are shared between them in proportion to their widths.
 
 An exit's capacity is its width x P118_EXIT_CAPACITY_PER_METER (P118 Art. 3.6.9),
-the same rule the P118 validator applies to the building as a whole.
+the same rule the P118 validator applies to the building as a whole. An exit
+with no width gets no capacity and no finding here: the validator reports the
+missing width.
 """
 
 import math
@@ -17,7 +19,6 @@ import config
 from tools.pathfinding import _dijkstra, _exit_points, _extract_plan_data, _route_graph
 
 ARTICLE = "P118 Art. 3.6.9"
-DEFAULT_EXIT_WIDTH = 1.2  # the validator's default when an exit has no width
 
 
 def compute_exit_load(inputs: Dict) -> dict:
@@ -36,13 +37,12 @@ def compute_exit_load(inputs: Dict) -> dict:
 
     loads: Dict[str, dict] = {}
     for ex in plan.get("exits", []):
-        width = float(ex.get("width", DEFAULT_EXIT_WIDTH) or 0)
-        space = ex.get("room_id", "")
+        width = None if ex.get("width") is None else float(ex["width"])
         loads[ex["id"]] = {
             "exit": ex["id"],
-            "space": space,
+            "space": ex.get("room_id", ""),
             "width_m": width,
-            "capacity": round(width * config.P118_EXIT_CAPACITY_PER_METER, 1),
+            "capacity": None if width is None else round(width * config.P118_EXIT_CAPACITY_PER_METER, 1),
             "load": 0.0,
             "rooms": [],
         }
@@ -60,7 +60,8 @@ def compute_exit_load(inputs: Dict) -> dict:
             unreachable.append({"room": rid, "people": people})
             continue
         group = [loads[e] for e, d in to_exit.items() if round(d, 2) == round(dist, 2)]
-        total_width = sum(entry["width_m"] for entry in group)
+        widths = [entry["width_m"] for entry in group]
+        total_width = 0 if None in widths else sum(widths)  # an unknown width: share equally
         for entry in group:
             share = people * (entry["width_m"] / total_width if total_width > 0 else 1 / len(group))
             entry["load"] += share
@@ -70,8 +71,8 @@ def compute_exit_load(inputs: Dict) -> dict:
     for entry in loads.values():
         entry["load"] = round(entry["load"], 1)
         cap = entry["capacity"]
-        entry["utilisation_percent"] = round(entry["load"] / cap * 100, 1) if cap > 0 else None
-        if entry["load"] > cap:
+        entry["utilisation_percent"] = round(entry["load"] / cap * 100, 1) if cap else None
+        if cap is not None and entry["load"] > cap:
             violations.append({
                 "id": f"EL{len(violations) + 1:02d}",
                 "rule": "exit_load",
