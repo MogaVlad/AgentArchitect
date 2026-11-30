@@ -12,6 +12,13 @@ import config
 # Order matters: the first matching kind wins.
 _KINDS = [
     (
+        "demo",
+        re.compile(r"\[Error: model off\]"),
+        "Online demo",
+        "This online demo doesn't call the model.",
+        "",
+    ),
+    (
         "no_key",
         re.compile(r"not initialized|api_key.*(missing|required)|no api key", re.I),
         "No API key is set",

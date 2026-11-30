@@ -129,7 +129,7 @@ export interface RunResult {
   model_issue?: ModelIssue | null
   /** Parser runs only: the plan read from the drawing, how it was read, or why none could be used. */
   parsed_plan?: FloorPlan | null
-  parsed_by?: 'dxf_parser' | 'model' | null
+  parsed_by?: 'dxf_parser' | 'model' | 'json' | null
   parse_error?: string | null
 }
 
@@ -173,6 +173,13 @@ export interface RunState {
 }
 
 /** A plain prompt template (legacy prompting): fill in data, send once, get raw text. */
+/** What the server allows. In the online demo it's read-only and may run without the model. */
+export interface AppInfo {
+  demo: boolean
+  model: boolean
+  follow_ups: boolean
+}
+
 export interface Template {
   name: string
   title: string

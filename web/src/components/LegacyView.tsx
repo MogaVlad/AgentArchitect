@@ -11,7 +11,7 @@ interface Props {
   onOpenAgent: (agentId: string) => void
 }
 
-type Answer = { response: string; failed: boolean; model_issue?: ModelIssue | null }
+type Answer = { response: string; failed: boolean; saved?: boolean; model_issue?: ModelIssue | null }
 
 /** Plain prompting, the way many engineers use AI today: a template, pasted data, raw text back. */
 export default function LegacyView({ plan, initialTemplate, onOpenAgent }: Props) {
@@ -157,7 +157,14 @@ export default function LegacyView({ plan, initialTemplate, onOpenAgent }: Props
                 {answer.model_issue?.fix && <p className="fix">To fix it: {answer.model_issue.fix}</p>}
               </div>
             ) : answer ? (
-              <pre className="raw-text">{answer.response}</pre>
+              <>
+                {answer.saved && (
+                  <p className="saved-answer-note">
+                    <b>Online demo:</b> a saved answer recorded for this example plan. The demo doesn't call the model.
+                  </p>
+                )}
+                <pre className="raw-text">{answer.response}</pre>
+              </>
             ) : (
               !sending && (
                 <p className="answer-empty">

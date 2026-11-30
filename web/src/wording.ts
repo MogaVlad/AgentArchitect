@@ -94,7 +94,8 @@ export function traceStep(status: string): string {
     'Assembling prompt...': 'Combined tool results with the agent brief',
     'Calling LLM...': 'Asked the model',
     'Parsing output...': 'Read structured output',
-    'Loaded cached response': 'Used a saved answer (model unavailable)',
+    'Loaded cached response': 'Used a saved answer',
+    'Demo mode: using saved answers': 'Online demo: the model is off, so saved answers are used',
     'Done': 'Finished',
   }
   return map[status] ?? status.replace(/\.\.\.$/, '')

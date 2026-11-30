@@ -12,6 +12,8 @@ interface Props {
   /** Folded to an icon strip: step circles and icons only, names in tooltips. */
   compact?: boolean
   hidden?: boolean
+  /** False in the online demo, which can't save new agents. */
+  canBuild?: boolean
   onSelect: (id: string) => void
   onLearn: (view: LearnView) => void
   onNewAgent: () => void
@@ -49,6 +51,7 @@ function AgentButton({ agent, step, done, current, compact, onSelect }: {
 
 export default function AgentRail(props: Props) {
   const { agents, selectedId, runs, learnView, building, compact, hidden, onSelect, onLearn, onNewAgent } = props
+  const canBuild = props.canBuild ?? true
   const pipeline = agents.filter((a) => a.pipeline_step !== null)
   const custom = agents.filter((a) => a.pipeline_step === null)
   const isDone = (id: string) => runs[id]?.status === 'done'
@@ -75,9 +78,10 @@ export default function AgentRail(props: Props) {
           ))}
         </ol>
       </div>
+      {(canBuild || custom.length > 0) && (
       <div className="group">
         <h2>Your agents</h2>
-        {custom.length === 0 && <p>Package a check you repeat into an agent of your own.</p>}
+        {custom.length === 0 && canBuild && <p>Package a check you repeat into an agent of your own.</p>}
         {custom.map((a) => (
           <AgentButton
             key={a.id}
@@ -89,10 +93,13 @@ export default function AgentRail(props: Props) {
             onSelect={() => onSelect(a.id)}
           />
         ))}
-        <button className="learn-item new-agent" aria-current={building} title={tip('New agent')} onClick={onNewAgent}>
-          <Plus size={16} aria-hidden="true" /> <span className="label">New agent</span>
-        </button>
+        {canBuild && (
+          <button className="learn-item new-agent" aria-current={building} title={tip('New agent')} onClick={onNewAgent}>
+            <Plus size={16} aria-hidden="true" /> <span className="label">New agent</span>
+          </button>
+        )}
       </div>
+      )}
       <div className="group learn">
         <h2>Learn the difference</h2>
         <p>See what agents add over a plain prompt.</p>
