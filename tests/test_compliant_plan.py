@@ -31,5 +31,6 @@ def test_compliant_plan_has_no_findings_and_passes():
 
 def test_compliant_plan_every_room_reaches_an_exit_within_limits():
     distances = ToolRegistry().get_tool("pathfinding")(_plan())
-    # Every room here has one door, so the stricter 20 m dead-end limit applies (P118 Art. 3.6.4).
-    assert distances and all(d <= 20.0 * 0.9 for d in distances.values()), distances
+    # The corridor has an exit at each end, so every room can escape in two directions and the
+    # 30 m limit applies (P118 Art. 3.6.4). Stay clear of the 10 % borderline band below it.
+    assert distances and all(d < 30.0 * 0.9 for d in distances.values()), distances

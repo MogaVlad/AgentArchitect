@@ -131,3 +131,14 @@ def test_compliant_example_has_no_exit_overload_or_area_mismatch():
         plan = json.load(f)
     assert compute_exit_load(plan)["violations"] == []
     assert build_room_schedule(plan)["area_mismatches"] == []
+
+
+def test_exit_with_no_width_gets_no_capacity_claim():
+    plan = _plan()
+    del plan["exits"][1]["width"]  # the validator reports it as missing data
+    plan["rooms"][0]["occupancy"] = 290  # 320 people reach C1, shared equally: 160 each
+    out = compute_exit_load(plan)
+    e1, e2 = out["exits"]
+    assert (e1["load"], e2["load"]) == (160.0, 160.0)
+    assert (e2["width_m"], e2["capacity"], e2["utilisation_percent"]) == (None, None, None)
+    assert [v["location"] for v in out["violations"]] == ["E1"]

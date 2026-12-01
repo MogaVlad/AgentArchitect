@@ -6,23 +6,16 @@ Validates floor plans against P118 norms:
 - Exit capacity
 - Door widths
 - Corridor widths
-- Dead-end corridor limits
 - Minimum exit count
+
+Dead-end corridors are the structural checker's job, so each one is reported once.
 """
 
 from typing import List, Dict
 from models.violations import Violation
 from tools.pathfinding import find_all_travel_distances, _extract_plan_data, _build_graph, _find_exit_nodes
+from tools.pathfinding import one_direction_rooms
 import config
-
-
-_violation_counter = 0
-
-
-def _next_id() -> str:
-    global _violation_counter
-    _violation_counter += 1
-    return f"V{_violation_counter:03d}"
 
 
 def _make_violation(
@@ -35,7 +28,7 @@ def _make_violation(
     threshold: float = None,
 ) -> dict:
     v = Violation(
-        id=_next_id(),
+        id="",  # numbered by validate_p118 once every check has run
         rule=rule,
         article=article,
         severity=severity,
@@ -58,16 +51,12 @@ def validate_p118(inputs: Dict) -> List[dict]:
     Returns:
         List of Violation dicts.
     """
-    global _violation_counter
-    _violation_counter = 0
-
     violations = []
     checks = [
         _check_travel_distance,
         _check_exit_capacity,
         _check_door_widths,
         _check_corridor_widths,
-        _check_dead_ends,
         _check_exit_count,
         _check_room_exit_count,
         _check_emergency_lighting,
@@ -83,26 +72,23 @@ def validate_p118(inputs: Dict) -> List[dict]:
                 location="building",
                 description=f"Check '{check_fn.__name__}' failed: {e}",
             ))
+    # Numbered per run, not by a shared counter: the same plan always gets the same ids,
+    # even when two runs happen at once.
+    for i, v in enumerate(violations, 1):
+        v["id"] = f"V{i:03d}"
     return violations
 
 
 def _check_travel_distance(inputs: Dict) -> List[dict]:
     """
     P118 Art. 3.6.4 — Maximum travel distance to nearest exit.
-    Max 30m general, 20m for dead-end paths.
+    Max 30m when escape is possible in two directions, 20m when only in one
+    (see pathfinding.one_direction_rooms for how that is decided).
     """
     violations = []
     plan_data = _extract_plan_data(inputs)
     distances = find_all_travel_distances(inputs)
-
-    # Identify dead-end rooms: rooms connected to exactly one corridor/node
-    graph = _build_graph(plan_data)
-    dead_end_rooms = set()
-    for room in plan_data.get("rooms", []):
-        rid = room["id"]
-        neighbors = graph.get(rid, {})
-        if len(neighbors) <= 1:
-            dead_end_rooms.add(rid)
+    dead_end_rooms = one_direction_rooms(plan_data)
 
     for room in plan_data.get("rooms", []):
         rid = room["id"]
@@ -120,7 +106,7 @@ def _check_travel_distance(inputs: Dict) -> List[dict]:
 
         if rid in dead_end_rooms:
             max_dist = config.P118_MAX_DEAD_END_TRAVEL
-            label = "dead-end"
+            label = "one-direction"
         else:
             max_dist = config.P118_MAX_TRAVEL_DISTANCE
             label = "general"
@@ -152,7 +138,8 @@ def _check_travel_distance(inputs: Dict) -> List[dict]:
 
 def _check_exit_capacity(inputs: Dict) -> List[dict]:
     """
-    P118 Art. 3.6.9 — Exit capacity: max 80 persons per 1m of exit width.
+    P118 Art. 3.6.9 — Exit capacity: max 80 persons per 1m of exit width, for the
+    building as a whole. The exit_load tool checks each exit against the people it serves.
     """
     violations = []
     plan_data = _extract_plan_data(inputs)
@@ -162,11 +149,12 @@ def _check_exit_capacity(inputs: Dict) -> List[dict]:
 
     total_occupancy = sum(r.get("occupancy", 0) for r in rooms)
 
-    if not exits:
+    # An exit without a width is reported as missing data by _check_door_widths;
+    # the total can't be known until it has one.
+    if not exits or any(ex.get("width") is None for ex in exits):
         return violations
 
-    # Compute total exit width
-    total_exit_width = sum(ex.get("width", 1.2) for ex in exits)
+    total_exit_width = sum(ex["width"] for ex in exits)
     total_capacity = total_exit_width * config.P118_EXIT_CAPACITY_PER_METER
 
     if total_occupancy > total_capacity:
@@ -184,35 +172,18 @@ def _check_exit_capacity(inputs: Dict) -> List[dict]:
             threshold=total_capacity,
         ))
 
-    # Also check individual exits
-    for ex in exits:
-        ex_width = ex.get("width", 1.2)
-        ex_capacity = ex_width * config.P118_EXIT_CAPACITY_PER_METER
-        # For individual exits, check against occupancy of rooms they directly serve
-        ex_room = ex.get("room_id", "")
-        room_occ = 0
-        for r in rooms:
-            if r["id"] == ex_room:
-                room_occ = r.get("occupancy", 0)
-                break
-
-        if room_occ > ex_capacity:
-            violations.append(_make_violation(
-                rule="exit_capacity",
-                article="P118 Art. 3.6.9",
-                severity="major",
-                location=ex.get("id", ""),
-                description=(
-                    f"Exit '{ex.get('id', '')}' serves room '{ex_room}' with "
-                    f"occupancy {room_occ}, but capacity is only "
-                    f"{ex_capacity:.0f} (width {ex_width}m × "
-                    f"{config.P118_EXIT_CAPACITY_PER_METER} persons/m)."
-                ),
-                measured=float(room_occ),
-                threshold=ex_capacity,
-            ))
-
     return violations
+
+
+def _missing_width(what: str, element_id: str) -> dict:
+    """A width the plan doesn't give is reported, not assumed to meet the limit."""
+    return _make_violation(
+        rule="missing_data",
+        article="N/A",
+        severity="minor",
+        location=element_id,
+        description=f"{what} has no width in the plan, so its width can't be checked.",
+    )
 
 
 def _check_door_widths(inputs: Dict) -> List[dict]:
@@ -224,9 +195,12 @@ def _check_door_widths(inputs: Dict) -> List[dict]:
     plan_data = _extract_plan_data(inputs)
 
     for door in plan_data.get("doors", []):
-        width = door.get("width", 0.9)
+        width = door.get("width")
         door_id = door.get("id", "")
         is_exit = door.get("is_exit", False)
+        if width is None:
+            violations.append(_missing_width(f"Door '{door_id}'", door_id))
+            continue
 
         if is_exit:
             min_width = config.P118_MIN_DOOR_WIDTH_EXIT
@@ -253,9 +227,11 @@ def _check_door_widths(inputs: Dict) -> List[dict]:
 
     # Also check exit widths (from exits list, not doors)
     for ex in plan_data.get("exits", []):
-        width = ex.get("width", 1.2)
+        width = ex.get("width")
         ex_id = ex.get("id", "")
-        if width < config.P118_MIN_DOOR_WIDTH_EXIT:
+        if width is None:
+            violations.append(_missing_width(f"Exit '{ex_id}'", ex_id))
+        elif width < config.P118_MIN_DOOR_WIDTH_EXIT:
             violations.append(_make_violation(
                 rule="door_width",
                 article="P118 Art. 3.6.11",
@@ -280,11 +256,13 @@ def _check_corridor_widths(inputs: Dict) -> List[dict]:
     plan_data = _extract_plan_data(inputs)
 
     for corridor in plan_data.get("corridors", []):
-        width = corridor.get("width", 1.4)
+        width = corridor.get("width")
         cid = corridor.get("id", "")
         cname = corridor.get("name", cid)
 
-        if width < config.P118_MIN_CORRIDOR_WIDTH:
+        if width is None:
+            violations.append(_missing_width(f"Corridor '{cname}'", cid))
+        elif width < config.P118_MIN_CORRIDOR_WIDTH:
             violations.append(_make_violation(
                 rule="corridor_width",
                 article="P118 Art. 3.6.12",
@@ -312,44 +290,6 @@ def _check_corridor_widths(inputs: Dict) -> List[dict]:
                     measured=width,
                     threshold=config.P118_MIN_CORRIDOR_WIDTH,
                 ))
-
-    return violations
-
-
-def _check_dead_ends(inputs: Dict) -> List[dict]:
-    """
-    P118 Art. 3.6.5 — Dead-end corridors must not exceed 12m.
-    """
-    violations = []
-    plan_data = _extract_plan_data(inputs)
-    graph = _build_graph(plan_data)
-
-    corridor_ids = {c["id"] for c in plan_data.get("corridors", [])}
-
-    for corridor in plan_data.get("corridors", []):
-        cid = corridor["id"]
-        cname = corridor.get("name", cid)
-        length = corridor.get("length", 0.0)
-
-        # A dead-end corridor connects to rooms on only one end
-        # Check if corridor has connections to other corridors
-        neighbors = graph.get(cid, {})
-        corridor_neighbors = [n for n in neighbors if n in corridor_ids]
-
-        # If corridor has no other corridor neighbor, it's a dead-end corridor
-        if len(corridor_neighbors) == 0 and length > config.P118_MAX_DEAD_END_CORRIDOR:
-            violations.append(_make_violation(
-                rule="dead_end_corridor",
-                article="P118 Art. 3.6.5",
-                severity="major",
-                location=cid,
-                description=(
-                    f"Corridor '{cname}' is a dead-end with length {length}m, "
-                    f"exceeding maximum {config.P118_MAX_DEAD_END_CORRIDOR}m."
-                ),
-                measured=length,
-                threshold=config.P118_MAX_DEAD_END_CORRIDOR,
-            ))
 
     return violations
 

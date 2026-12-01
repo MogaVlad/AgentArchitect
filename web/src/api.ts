@@ -1,4 +1,4 @@
-import type { Agent, AppInfo, Comparison, FloorPlan, ModelIssue, NewAgent, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, ToolInfo, Violation } from './types'
+import type { Agent, AppInfo, Comparison, FloorPlan, FollowupReply, ModelIssue, NewAgent, PlanDetail, PlanList, PlanSummary, RunResult, Source, Template, ToolInfo, Violation } from './types'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -109,7 +109,11 @@ export const sendMessage = (sessionId: string, message: string) =>
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
-  }).then((r) => json<{ reply: string; turns_left: number }>(r))
+  }).then((r) => json<FollowupReply>(r))
+
+/** Sends the last follow-up again, after the model failed on it. */
+export const retryMessage = (sessionId: string) =>
+  fetch(`/api/sessions/${sessionId}/retry`, { method: 'POST' }).then((r) => json<FollowupReply>(r))
 
 // ── Learning: plain prompting and the comparison with agents ──
 

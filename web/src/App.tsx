@@ -11,7 +11,7 @@ import PlanPicker from './components/PlanPicker'
 import SourcePicker from './components/SourcePicker'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
-import type { Agent, AppInfo, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
+import type { Agent, AppInfo, ChatMessage, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
 
 const SOURCE_AGENT = 'egress_validator' // its findings feed the agents that take a violations input
 const PARSER = 'floor_plan_parser' // runs on a drawing (DXF, PDF, image, JSON) instead of a floor plan
@@ -271,13 +271,29 @@ export default function App() {
     return added.name
   }
 
-  const sendFollowup = async (text: string) => {
+  /** Sends a follow-up, or with null retries the last one, which failed (its failed answer is replaced). */
+  const sendFollowup = async (text: string | null) => {
     if (!agent || !run?.result?.session_id) return
     const k = key(agent.id)
-    update(k, (r) => ({ ...r, sending: true, messages: [...r.messages, { role: 'user', text }] }))
+    const sessionId = run.result.session_id
+    update(k, (r) => ({
+      ...r,
+      sending: true,
+      messages: text === null ? r.messages.slice(0, -1) : [...r.messages, { role: 'user', text }],
+    }))
     try {
-      const { reply, turns_left } = await api.sendMessage(run.result.session_id, text)
-      update(k, (r) => ({ ...r, sending: false, turnsLeft: turns_left, messages: [...r.messages, { role: 'agent', text: reply }] }))
+      const res = text === null ? await api.retryMessage(sessionId) : await api.sendMessage(sessionId, text)
+      const issue = res.model_issue
+      const answer: ChatMessage = res.failed
+        ? { role: 'agent', text: issue ? `${issue.title}. ${issue.detail}` : "The model didn't answer.", failed: true, retry: true }
+        : {
+            role: 'agent',
+            text: res.reply,
+            note: res.saved
+              ? `A saved answer recorded earlier for a similar question, not a new one. The model wasn't used${issue ? `: ${issue.title}` : ''}.`
+              : undefined,
+          }
+      update(k, (r) => ({ ...r, sending: false, turnsLeft: res.turns_left, messages: [...r.messages, answer] }))
     } catch (e) {
       update(k, (r) => ({
         ...r,
@@ -551,6 +567,7 @@ export default function App() {
               startRun(sourceAgent)
             }}
             onSend={sendFollowup}
+            onRetry={() => sendFollowup(null)}
             onDelete={agent.builtin ? undefined : deleteCurrentAgent}
             onSelectFinding={(id) => {
               setSelectedFinding(id === selectedFinding ? null : id)

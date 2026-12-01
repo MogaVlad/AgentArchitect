@@ -13,6 +13,7 @@ from models.floor_plan import FloorPlan
 
 USER_PREFIX = "user-"
 HIDDEN_FILE = "hidden_examples.json"
+MAX_PLAN_CHARS = 5 * 1024 * 1024  # the examples are about 3 KB
 _ID_RE = re.compile(r"[A-Za-z0-9_\-]+")
 
 
@@ -117,6 +118,10 @@ class PlanStore:
     # ── changing ──
 
     def add(self, filename: str, content: str) -> Dict[str, Any]:
+        # ponytail: counts characters, not UTF-8 bytes, so mostly non-ASCII text can be a
+        # few times larger on disk; the request body itself is not limited yet.
+        if len(content) > MAX_PLAN_CHARS:
+            raise PlanError(f"\"{filename}\" is larger than {MAX_PLAN_CHARS // (1024 * 1024)} MB. Floor plans are usually a few KB.")
         try:
             data = json.loads(content)
         except json.JSONDecodeError as e:

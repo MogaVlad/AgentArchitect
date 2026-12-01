@@ -10,6 +10,8 @@ import os
 import json
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.registry import ToolRegistry
@@ -68,8 +70,8 @@ def test_pathfinding_office():
 
     assert len(distances) == 7, f"Expected 7 rooms, got {len(distances)}"
 
-    # R1 has exit E1 directly → should have 0 distance
-    assert distances["R1"] == 0.0, f"R1 should be 0 (has exit), got {distances['R1']}"
+    # R1 holds exit E1 at (0, 4): measured from its far corner (10, 0), sqrt(10² + 4²)
+    assert distances["R1"] == 10.77, f"R1 should be 10.77 (far corner to its own exit), got {distances['R1']}"
 
     # All rooms should have finite distance (none are blocked)
     for rid, dist in distances.items():
@@ -159,6 +161,8 @@ def test_p118_school_fewer_violations():
     critical_violations = [v for v in violations if v["severity"] == "critical"]
     # School may still have some issues, but should have fewer critical ones
     # (it has 175 occupants across 3 exits, which should be fine capacity-wise)
+    office_critical = [v for v in validate_p118(_load_plan("example_office.json")) if v["severity"] == "critical"]
+    assert len(critical_violations) < len(office_critical)
 
     print(f"PASS: test_p118_school_fewer_violations — {len(violations)} violations, {len(critical_violations)} critical:")
     for v in violations:
@@ -200,6 +204,9 @@ def test_structural_dead_ends():
     """Detect dead-end corridors in office plan."""
     plan = _load_plan("example_office.json")
     violations = detect_dead_ends(plan)
+
+    # Only the 24 m East Corridor (C2) is a dead end: it joins the rest of the building through C1 alone.
+    assert [(v["location"], v["severity"]) for v in violations] == [("C2", "major")]
 
     print(f"PASS: test_structural_dead_ends — {len(violations)} dead-end issues found:")
     for v in violations:
@@ -294,6 +301,54 @@ def test_metrics_severity_weights():
 
 
 # ── Run All Tests ───────────────────────────────────────────────
+
+# ── Known bugs ────────────────────────────────────────────────────
+# strict xfail: these fail today. When a bug is fixed its test passes, which turns
+# the suite red until the marker is removed, so the test then guards the fix.
+
+def _box(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def test_travel_distance_follows_the_corridor_to_the_exit():
+    # A 60 m corridor whose only exit is at its west end. Walking out of the far room is about 58 m.
+    plan = {
+        "rooms": [{"id": "FAR", "name": "Far office", "polygon": _box(56, 2, 60, 6), "occupancy": 5}],
+        "corridors": [{"id": "C1", "name": "Corridor", "polygon": _box(0, 0, 60, 2), "length": 60, "width": 2}],
+        "doors": [{"id": "D1", "connects": ["FAR", "C1"], "width": 1.0, "position": [58, 2]}],
+        "exits": [{"id": "E1", "room_id": "C1", "width": 1.2, "position": [0, 1]}],
+    }
+    assert find_all_travel_distances(plan)["FAR"] > 50
+    assert any(v["rule"] == "travel_distance" and v["location"] == "FAR" for v in validate_p118(plan))
+
+
+def test_corridor_with_exits_is_not_a_dead_end():
+    # One 20 m corridor with an exit at each end and two offices off it.
+    plan = {
+        "rooms": [
+            {"id": "R1", "name": "Office A", "polygon": _box(2, 2, 7, 7), "occupancy": 5},
+            {"id": "R2", "name": "Office B", "polygon": _box(12, 2, 17, 7), "occupancy": 5},
+        ],
+        "corridors": [{"id": "C1", "name": "Corridor", "polygon": _box(0, 0, 20, 2), "length": 20, "width": 1.8,
+                       "emergency_lighting": True}],
+        "doors": [
+            {"id": "D1", "connects": ["R1", "C1"], "width": 1.0, "position": [4.5, 2]},
+            {"id": "D2", "connects": ["R2", "C1"], "width": 1.0, "position": [14.5, 2]},
+        ],
+        "exits": [
+            {"id": "E1", "room_id": "C1", "width": 1.2, "position": [0, 1]},
+            {"id": "E2", "room_id": "C1", "width": 1.2, "position": [20, 1]},
+        ],
+    }
+    findings = validate_p118(plan) + detect_dead_ends(plan)
+    assert [v for v in findings if "dead_end" in v["rule"]] == []
+
+
+def test_finding_ids_are_the_same_on_every_run():
+    plan = _load_plan("example_office.json")
+    check = ToolRegistry().get_tool("structural_checker")
+    assert [v["id"] for v in check(plan)] == [v["id"] for v in check(plan)]
+
 
 if __name__ == "__main__":
     print("=" * 60)

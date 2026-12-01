@@ -89,6 +89,9 @@ class GeminiClient:
         max_retries: Optional[int] = None,
         **kwargs,
     ) -> str:
+        # status_callback may raise engine.runner.RunCancelled (a BaseException) when the user
+        # stops the run: it passes through the `except Exception` handlers here, so no further
+        # retry or backup model is tried. A request already in flight is left to finish.
         last_error = None
         timeout_seconds = timeout_seconds or self.REQUEST_TIMEOUT_SECONDS
         deadline = deadline or (time.monotonic() + self.MAX_TOTAL_SECONDS)
@@ -189,7 +192,8 @@ class GeminiClient:
     ) -> str:
         """L2 mode: load a prompt template, replace placeholders, send.
 
-        Falls back to cached L2 responses when the API is unavailable.
+        Returns the "[Error ...]" text when the model fails. Falling back to a saved
+        answer is the caller's job, so it can say plainly that the answer is saved.
         """
         try:
             with open(template_path, "r", encoding="utf-8") as f:
@@ -210,21 +214,11 @@ class GeminiClient:
             "- Do not claim access to computational tools."
         )
 
-        response = self.send_prompt(
+        return self.send_prompt(
             f"{l2_guardrails}\n\n{template}",
             status_callback=status_callback,
             timeout_seconds=timeout_seconds,
         )
-
-        if response.startswith("[Error"):
-            from engine.cache import L2ResponseCache
-            import os
-            template_name = os.path.splitext(os.path.basename(template_path))[0]
-            cached = L2ResponseCache().get_cached(template_name, data)
-            if cached:
-                return cached
-
-        return response
 
     # ── L3 mode: context-aware conversation ─────────────────────────
 

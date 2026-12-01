@@ -9,9 +9,10 @@ class AgentInput:
     name: str
     type: str
     description: str
+    required: bool = True
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "type": self.type, "description": self.description}
+        return {"name": self.name, "type": self.type, "description": self.description, "required": self.required}
 
     @classmethod
     def from_dict(cls, data: dict) -> "AgentInput":
@@ -19,6 +20,7 @@ class AgentInput:
             name=data["name"],
             type=data["type"],
             description=data.get("description", ""),
+            required=data.get("required", True),
         )
 
 

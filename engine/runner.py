@@ -11,6 +11,14 @@ from llm.gemini_client import GeminiClient
 from tools.registry import ToolRegistry
 
 
+class RunCancelled(BaseException):
+    """Raised from a status callback when the user stopped the run (they pressed Stop or left).
+
+    A BaseException, not an Exception: the runner and the Gemini client catch Exception
+    broadly (a failed tool, a failed request), and those handlers must not swallow a stop.
+    """
+
+
 class AgentRunner:
     """Core agent execution engine.
 
@@ -38,7 +46,9 @@ class AgentRunner:
     ) -> AgentResult:
         """Execute an agent: run tools -> build prompt -> call LLM -> parse output.
 
-        Falls back to cached responses if the LLM call fails.
+        Falls back to cached responses if the LLM call fails. To stop a run, make
+        status_callback raise RunCancelled: it is called before each tool, before the
+        model call, and by the Gemini client before each retry and backup model.
         """
         def _status(msg: str):
             if status_callback:
