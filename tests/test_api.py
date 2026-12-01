@@ -4,6 +4,8 @@ import os
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
@@ -11,6 +13,7 @@ from fastapi.testclient import TestClient
 import api.app as api_app
 from api.plans import PlanStore
 from engine.runner import AgentRunner
+from llm.gemini_client import GeminiClient
 
 
 class _FakeClient:
@@ -64,7 +67,7 @@ def test_plans_and_unreachable_rooms_are_valid_json():
     detail = client.get("/api/plans/example_borderline").json()
     # R4 has no outline and no route out: pathfinding says infinity, the API says null.
     assert detail["travel_distances"]["R4"] is None
-    assert detail["travel_distances"]["R1"] == 0.0
+    assert detail["travel_distances"]["R1"] == 12.65  # far corner (12, 0) to the exit at (0, 4): sqrt(12² + 4²)
 
 
 def test_plan_id_is_validated():
@@ -134,7 +137,7 @@ def test_add_plan_copies_it_and_lists_it_as_user_plan():
     assert os.path.isfile(os.path.join(api_app.store.user_dir, "my-office.json"))
     # The copy opens like any plan, travel distances included.
     detail = client.get(f"/api/plans/{added['id']}").json()
-    assert detail["plan"]["name"] == "My Office" and detail["travel_distances"]["R1"] == 0.0
+    assert detail["plan"]["name"] == "My Office" and detail["travel_distances"]["R1"] == 10.77
     # Same name again gets a distinct name and file.
     again = client.post("/api/plans", json={"filename": "x.json", "content": _office_json(name="My Office")}).json()
     assert again["name"] == "My Office (2)" and again["id"] != added["id"]
@@ -223,7 +226,10 @@ def test_sources_add_list_remove_and_reject():
 
 def test_parse_dxf_then_save_it_as_a_plan():
     client, _ = _client()
-    api_app.sources = __import__("api.sources", fromlist=["SourceStore"]).SourceStore(tempfile.mkdtemp())
+    # The DXF tool only opens drawings inside user_sources/, so the store is a temp folder
+    # there, deleted when the test ends and `folder` is garbage-collected.
+    folder = tempfile.TemporaryDirectory(dir=api_app.USER_SOURCES_DIR)
+    api_app.sources = __import__("api.sources", fromlist=["SourceStore"]).SourceStore(folder.name)
     src = client.post("/api/sources", json={"filename": "annex.dxf", "data_base64": _b64(_sample_dxf_bytes())}).json()
 
     statuses, result = _run(client, "floor_plan_parser", source_id=src["id"])
@@ -398,7 +404,7 @@ def test_without_saved_answer_the_tools_write_the_report():
     report = result["response"]
     assert "report from the tool results" in report and "isn't the agent's own analysis" in report
     assert "**FAIL**" in report and "V001" in report and "Open Office A (R2)" in report
-    assert "| Server Room (R4) | 39.1 m |" in report
+    assert "| Server Room (R4) | 52.9 m |" in report
     assert result["session_id"] is None  # follow-ups need the model
     assert "UNAVAILABLE" not in res.text
 
@@ -431,3 +437,40 @@ def test_failed_plain_prompt_returns_a_plain_explanation_not_the_raw_error():
     assert ran["failed"] is True and ran["response"] == ""
     assert ran["model_issue"]["kind"] == "rate_limited"
     assert "AIza" not in json.dumps(ran)
+
+
+# ── Known bugs (strict xfail: fixing the bug turns the suite red until the marker is removed) ──
+
+def test_one_problem_is_reported_once():
+    client, _ = _client()
+    box = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    plan = {
+        "name": "Doorless store",
+        "rooms": [
+            {"id": "R1", "name": "Office A", "polygon": box(2, 2, 7, 7), "area": 25, "occupancy": 5},
+            {"id": "R3", "name": "Store", "polygon": box(16, 2, 19, 7), "area": 15, "occupancy": 2},
+        ],
+        "corridors": [{"id": "C1", "name": "Corridor", "polygon": box(0, 0, 20, 2), "length": 20, "width": 1.8}],
+        "doors": [{"id": "D1", "connects": ["R1", "C1"], "width": 1.0, "position": [4.5, 2]}],
+        "exits": [{"id": "E1", "room_id": "C1", "width": 1.2, "position": [0, 1]}],
+    }
+    added = client.post("/api/plans", json={"filename": "doorless.json", "content": json.dumps(plan)}).json()
+    _, result = _run(client, "egress_validator", plan_id=added["id"])
+    # The store has no door: one critical problem, whichever tool reports it.
+    store = [v for v in result["violations"] if v["location"] == "R3" and v["severity"] == "critical"]
+    assert len(store) == 1, [v["rule"] for v in store]
+
+
+def test_plain_prompt_saved_answer_is_flagged_when_the_model_fails():
+    client, _ = _client()
+
+    class _DownModel(GeminiClient):
+        def send_prompt(self, *a, **k):
+            return "[Error: 503 UNAVAILABLE]"
+
+    api_app._runner = AgentRunner(_DownModel())
+    with open(os.path.join(api_app.PLANS_DIR, "example_office.json"), "r", encoding="utf-8") as f:
+        office = json.dumps(json.load(f), indent=2)  # the form its saved answers were recorded under
+    ran = client.post("/api/templates/v1_check_egress/run", json={"data": office}).json()
+    assert ran["response"]  # the saved answer is shown...
+    assert ran.get("saved") is True  # ...and labelled as saved
