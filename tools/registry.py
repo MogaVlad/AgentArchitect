@@ -1,5 +1,24 @@
+import os
 from typing import Callable, Dict, List, Optional
 from dataclasses import dataclass
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The only folders the parser tools may open: drawings the user added, and the
+# example plans (the online demo reads them as drawings).
+DRAWING_DIRS = [os.path.join(_ROOT, "user_sources"), os.path.join(_ROOT, "data", "floor_plans")]
+
+
+def _drawing_path(inputs) -> tuple:
+    """(path, None) for a drawing inside DRAWING_DIRS, else (None, plain error message)."""
+    path = inputs.get("floor_plan", "")
+    if not path or not isinstance(path, str):
+        return None, "No drawing was given to read."
+    real = os.path.realpath(path)
+    if not any(os.path.normcase(real).startswith(os.path.normcase(os.path.realpath(d)) + os.sep) for d in DRAWING_DIRS):
+        return None, "Only drawings added to the app can be read."
+    if not os.path.isfile(real):
+        return None, f"Drawing not found: {os.path.basename(path)}"
+    return real, None
 
 
 @dataclass
@@ -41,16 +60,17 @@ class ToolRegistry:
                 except Exception as e:
                     results.append({"id": "ERR", "rule": "checker_error", "severity": "info",
                                     "location": "building", "description": f"{fn.__name__} failed: {e}"})
+            for i, v in enumerate(results, 1):  # S001... across all three, the same on every run
+                v["id"] = f"S{i:03d}"
             return results
 
         def gemini_vision_parse(inputs):
             """Parse a floor plan image or PDF using Gemini Vision."""
-            import os
             from llm.gemini_client import GeminiClient
 
-            image_path = inputs.get("floor_plan", "")
-            if not image_path or not os.path.isfile(image_path):
-                return {"error": f"Image not found: {image_path}"}
+            image_path, error = _drawing_path(inputs)
+            if error:
+                return {"error": error}
             lower = image_path.lower()
             is_pdf = lower.endswith(".pdf")
             if not is_pdf and not lower.endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif")):
@@ -75,14 +95,9 @@ class ToolRegistry:
 
         def parse_dxf(inputs):
             """Parse a DXF floor plan into structured FloorPlan JSON."""
-            import os
-
-            file_path = inputs.get("floor_plan", "")
-            if not file_path:
-                return {"error": "No floor_plan input provided."}
-
-            if not os.path.isfile(file_path):
-                return {"error": f"File not found: {file_path}"}
+            file_path, error = _drawing_path(inputs)
+            if error:
+                return {"error": error}
 
             entities = extract_entities(file_path)
             floor_plan, issues = build_floor_plan(entities)

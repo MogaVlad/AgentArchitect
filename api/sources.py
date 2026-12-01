@@ -68,6 +68,10 @@ class SourceStore:
         if ext not in FORMATS:
             allowed = ", ".join(sorted({f for f in FORMATS.values()}))
             raise SourceError(f"The Floor Plan Parser can't read \"{ext or filename}\" files. It reads {allowed}.")
+        too_big = f"\"{filename}\" is larger than {MAX_BYTES // (1024 * 1024)} MB."
+        # Base64 is 4 characters per 3 bytes (rounded up): refuse an oversized upload before decoding it.
+        if len(data_base64) > (MAX_BYTES + 2) // 3 * 4:
+            raise SourceError(too_big)
         try:
             data = base64.b64decode(data_base64, validate=True)
         except (binascii.Error, ValueError) as e:
@@ -75,7 +79,7 @@ class SourceStore:
         if not data:
             raise SourceError(f"\"{filename}\" is empty.")
         if len(data) > MAX_BYTES:
-            raise SourceError(f"\"{filename}\" is larger than {MAX_BYTES // (1024 * 1024)} MB.")
+            raise SourceError(too_big)
         os.makedirs(self.dir, exist_ok=True)
         name = _safe_name(filename)
         stem, ext = os.path.splitext(name)

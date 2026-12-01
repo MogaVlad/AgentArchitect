@@ -70,8 +70,8 @@ def test_pathfinding_office():
 
     assert len(distances) == 7, f"Expected 7 rooms, got {len(distances)}"
 
-    # R1 has exit E1 directly → should have 0 distance
-    assert distances["R1"] == 0.0, f"R1 should be 0 (has exit), got {distances['R1']}"
+    # R1 holds exit E1 at (0, 4): measured from its far corner (10, 0), sqrt(10² + 4²)
+    assert distances["R1"] == 10.77, f"R1 should be 10.77 (far corner to its own exit), got {distances['R1']}"
 
     # All rooms should have finite distance (none are blocked)
     for rid, dist in distances.items():
@@ -310,7 +310,6 @@ def _box(x0, y0, x1, y1):
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: travel distance runs between space centroids and ignores where the exit is")
 def test_travel_distance_follows_the_corridor_to_the_exit():
     # A 60 m corridor whose only exit is at its west end. Walking out of the far room is about 58 m.
     plan = {
@@ -323,7 +322,6 @@ def test_travel_distance_follows_the_corridor_to_the_exit():
     assert any(v["rule"] == "travel_distance" and v["location"] == "FAR" for v in validate_p118(plan))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: a corridor that holds exits is reported as a dead end, by two tools")
 def test_corridor_with_exits_is_not_a_dead_end():
     # One 20 m corridor with an exit at each end and two offices off it.
     plan = {
@@ -346,7 +344,6 @@ def test_corridor_with_exits_is_not_a_dead_end():
     assert [v for v in findings if "dead_end" in v["rule"]] == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: the structural checker's finding ids keep counting up between runs")
 def test_finding_ids_are_the_same_on_every_run():
     plan = _load_plan("example_office.json")
     check = ToolRegistry().get_tool("structural_checker")

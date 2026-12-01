@@ -4,7 +4,7 @@
   "functions": {
     "server.py": {
       "maxDuration": 120,
-      "excludeFiles": "{web/node_modules/**,web/src/**,web/public/**,tests/**,scripts/**,assets/**,desktop.py,scratch.py,user_agents/**,user_plans/**,user_sources/**}"
+      "excludeFiles": "{web/node_modules/**,web/src/**,web/public/**,tests/**,scripts/**,assets/**,desktop.py,user_agents/**,user_plans/**,user_sources/**}"
     }
   }
 }
