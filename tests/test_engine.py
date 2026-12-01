@@ -420,7 +420,7 @@ def test_offtopic_and_adversarial_prompt_guards():
 
 
 def test_conversation_timeout_retry_flow():
-    """Timeout follow-up returns retry hint, then retry can recover."""
+    """A timed-out follow-up fails without using a turn, then retry can recover."""
     agent = AgentDefinition.load_from_json("data/agents/egress_validator.json")
     fake_client = _FakeGeminiClient([
         "[Error: Timeout after 30s]",
@@ -435,8 +435,10 @@ def test_conversation_timeout_retry_flow():
 
     statuses = []
     first = cm.followup("What is the highest-risk violation?", status_callback=lambda s: statuses.append(s))
-    assert "timed out" in first.lower()
-    assert "retry" in first.lower()
+    # The raw error comes back flagged as failed (the API turns it into a plain explanation),
+    # and the failed exchange isn't kept, so it doesn't count as one of the turns.
+    assert first.startswith("[Error") and cm.last_outcome == "failed"
+    assert cm.turn_count == 0
     assert len(statuses) >= 1
 
     second = cm.retry_last_followup()
@@ -577,7 +579,6 @@ def test_domain_relevance_validator():
     print("PASS: test_domain_relevance_validator")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: one everyday word (food, stock) rejects an agent that is clearly about fire safety")
 def test_engineering_agent_with_an_everyday_word_is_accepted():
     from engine.prompt_builder import validate_domain_relevance
 
@@ -716,7 +717,11 @@ def test_vision_tool_sends_pdf_as_a_document():
             captured["contents"] = contents
             return type("R", (), {"text": "Two rooms and one exit."})()
 
-    pdf = os.path.join(tempfile.mkdtemp(), "plan.pdf")
+    from tools.registry import DRAWING_DIRS
+
+    # The vision tool only opens drawings inside user_sources/; deleted when the test ends.
+    folder = tempfile.TemporaryDirectory(dir=DRAWING_DIRS[0])
+    pdf = os.path.join(folder.name, "plan.pdf")
     with open(pdf, "wb") as f:
         f.write(b"%PDF-1.4 minimal test document")
 
