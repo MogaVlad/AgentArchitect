@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { readSetting, saveSetting } from './storage'
 
 // Side bar widths in px. The agent list folds to an icon strip, then closes;
 // the run panel resizes, then closes. Widths are remembered between visits.
@@ -41,7 +42,7 @@ export function nudgePanel(w: number, grow: boolean, step: number): number {
 function load(): Widths {
   const base = defaults()
   try {
-    const saved = JSON.parse(localStorage.getItem('aa-sidebars') ?? '{}')
+    const saved = JSON.parse(readSetting('aa-sidebars') ?? '{}')
     const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
     return {
       rail: snapRail(num(saved.rail, base.rail)),
@@ -56,7 +57,7 @@ function load(): Widths {
 
 export function useSidebars() {
   const [w, setW] = useState<Widths>(load)
-  useEffect(() => localStorage.setItem('aa-sidebars', JSON.stringify(w)), [w])
+  useEffect(() => saveSetting('aa-sidebars', JSON.stringify(w)), [w])
   return {
     rail: w.rail,
     panel: w.panel,
