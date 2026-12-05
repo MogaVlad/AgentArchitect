@@ -18,6 +18,7 @@ import {
 import type { CheckedBy, FloorPlan, Violation } from '../types'
 import { formatNumber, ruleName, withUnit } from '../wording'
 import { SeverityIcon, shapePath } from './SeverityShape'
+import { readSetting, saveSetting } from '../storage'
 
 interface Props {
   plan: FloorPlan
@@ -80,16 +81,16 @@ export default function PlanView({
   const [layers, setLayers] = useState<Layers>(() => {
     const base = { labels: true, occupancy: true, distances: true, findings: true }
     try {
-      const saved = JSON.parse(localStorage.getItem('aa-layers') ?? '{}')
+      const saved = JSON.parse(readSetting('aa-layers') ?? '{}')
       return Object.fromEntries(Object.keys(base).map((k) => [k, saved[k] ?? base[k as keyof Layers]])) as Layers
     } catch {
       return base
     }
   })
-  useEffect(() => localStorage.setItem('aa-layers', JSON.stringify(layers)), [layers])
+  useEffect(() => saveSetting('aa-layers', JSON.stringify(layers)), [layers])
   // The title block can shrink to one line; remembered between visits.
-  const [tbCollapsed, setTbCollapsed] = useState(() => localStorage.getItem('aa-title-block') === 'collapsed')
-  useEffect(() => localStorage.setItem('aa-title-block', tbCollapsed ? 'collapsed' : 'full'), [tbCollapsed])
+  const [tbCollapsed, setTbCollapsed] = useState(() => readSetting('aa-title-block') === 'collapsed')
+  useEffect(() => saveSetting('aa-title-block', tbCollapsed ? 'collapsed' : 'full'), [tbCollapsed])
   const [hover, setHover] = useState<Hover>(null)
   const [dragging, setDragging] = useState(false)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
