@@ -12,6 +12,7 @@ import SourcePicker from './components/SourcePicker'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
 import type { Agent, AppInfo, ChatMessage, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
+import { readSetting, saveSetting } from './storage'
 
 const SOURCE_AGENT = 'egress_validator' // its findings feed the agents that take a violations input
 const PARSER = 'floor_plan_parser' // runs on a drawing (DXF, PDF, image, JSON) instead of a floor plan
@@ -39,16 +40,16 @@ function Brand() {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('aa-theme') as Theme) || 'blueprint')
+  const [theme, setTheme] = useState<Theme>(() => (readSetting('aa-theme') === 'drafting' ? 'drafting' : 'blueprint'))
   const [plans, setPlans] = useState<PlanSummary[]>([])
   const [hiddenExamples, setHiddenExamples] = useState(0)
   const [agents, setAgents] = useState<Agent[]>([])
-  const [planId, setPlanId] = useState<string | null>(() => localStorage.getItem('aa-plan'))
+  const [planId, setPlanId] = useState<string | null>(() => readSetting('aa-plan'))
   const [planDetail, setPlanDetail] = useState<PlanDetail | null>(null)
   const [agentId, setAgentId] = useState<string>('egress_validator')
   const [runs, setRuns] = useState<Record<string, RunState>>({}) // key: runKey(agentId)
   const [sources, setSources] = useState<Source[]>([])
-  const [sourceId, setSourceId] = useState<string | null>(() => localStorage.getItem('aa-source'))
+  const [sourceId, setSourceId] = useState<string | null>(() => readSetting('aa-source'))
   const [preview, setPreview] = useState<PlanDetail | null>(null)
   const [learnView, setLearnView] = useState<LearnView | null>(null)
   const [building, setBuilding] = useState(false)
@@ -62,7 +63,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('aa-theme', theme)
+    saveSetting('aa-theme', theme)
     // In the desktop app (desktop.py), the window's title bar follows the theme.
     const tellDesktop = () => desktopApi()?.set_dark_title_bar?.(theme === 'blueprint')
     tellDesktop()
@@ -95,7 +96,7 @@ export default function App() {
       setPlanDetail(null)
       return
     }
-    localStorage.setItem('aa-plan', planId)
+    saveSetting('aa-plan', planId)
     setPlanDetail(null)
     setSelectedFinding(null)
     setSpaceFilter(null)
@@ -132,7 +133,7 @@ export default function App() {
 
   // ── Drawings for the parser: add, remove ──
   useEffect(() => {
-    if (sourceId) localStorage.setItem('aa-source', sourceId)
+    if (sourceId) saveSetting('aa-source', sourceId)
   }, [sourceId])
 
   const refreshSources = async (select?: string) => {

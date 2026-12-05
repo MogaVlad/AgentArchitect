@@ -2527,3 +2527,46 @@ details.rules ul {
 .saved-answer-note b {
   color: var(--ink);
 }
+
+
+/* Shown instead of a blank page if the interface crashes. */
+.crash {
+  max-width: 620px;
+  margin: 14vh auto;
+  padding: 28px 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--panel);
+}
+
+.crash h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.crash p {
+  margin: 0 0 18px;
+  color: var(--ink-2);
+}
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.crash details {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.crash pre {
+  overflow-x: auto;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  white-space: pre-wrap;
+}
