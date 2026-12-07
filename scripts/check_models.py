@@ -34,14 +34,16 @@ def main() -> int:
     for model in models:
         start = time.monotonic()
         try:
-            response = client.models.generate_content(
-                model=model,
-                contents="Reply with the word OK.",
-                config=types.GenerateContentConfig(max_output_tokens=10),
-            )
+            # No cap on the reply's length: models that reason before answering can use a
+            # small cap up entirely and return nothing, like the app never would.
+            response = client.models.generate_content(model=model, contents="Reply with the word OK.")
             text = (getattr(response, "text", "") or "").strip()
-            print(f"\n[OK]   {model}  ({time.monotonic() - start:.1f} s)  answered: {text[:40]!r}")
-            working += 1
+            took = time.monotonic() - start
+            if text:
+                print(f"\n[OK]   {model}  ({took:.1f} s)  answered: {text[:40]!r}")
+                working += 1
+            else:
+                print(f"\n[EMPTY] {model}  ({took:.1f} s)  answered with no text")
         except Exception as e:  # show the real error, minus anything key-like
             raw = f"{type(e).__name__}: {e}"
             kind = describe_model_error(raw, model)

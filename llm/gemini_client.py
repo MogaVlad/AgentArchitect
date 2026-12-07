@@ -15,14 +15,17 @@ class GeminiClient:
     RETRY_BASE_DELAY = 2
     REQUEST_TIMEOUT_SECONDS = 30
     VISION_TIMEOUT_SECONDS = 90
-    # "gemini-flash-latest" is Google's alias for the current Flash model, so it keeps
-    # working when individual versions are retired (gemma-3-27b-it was). It reads text,
-    # images and PDFs, so the same model serves the agents and the vision parser.
-    MODEL = "gemini-flash-latest"
-    VISION_MODEL = "gemini-flash-latest"
-    # Tried in order when the main model is busy, overloaded, rate-limited or gone.
-    # Both read text, images and PDFs.
-    FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-flash-lite-latest"]
+    # "gemini-flash-lite-latest" is Google's alias for the current Flash-Lite model, so it
+    # keeps working when versions are retired. Checked 2026-12-07 with scripts/check_models.py:
+    # it answered an Egress Validator run in about 6 s, while "gemini-flash-latest" was
+    # overloaded (503/504) and gemini-2.5-flash is retired for new keys. It reads text, images
+    # and PDFs, so the same model serves the agents and the vision parser.
+    MODEL = "gemini-flash-lite-latest"
+    VISION_MODEL = "gemini-flash-lite-latest"
+    # Tried in order when the main model is busy, overloaded, too slow, rate-limited or gone.
+    # Fixed versions, so a moved alias can't take out the backups too. Both read text,
+    # images and PDFs; gemini-3.5-flash is slower (about 26 s for the same run), so it's last.
+    FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
     # Upper bound on one call including retries and fallbacks, so a run never hangs.
     MAX_TOTAL_SECONDS = 60
 
@@ -77,6 +80,8 @@ class GeminiClient:
         return any(k in e for k in (
             "429", "resource", "quota", "500", "503", "unavailable", "overloaded",
             "404", "not_found", "not found", "not supported", "timeout",
+            # Google's own server deadline (504 DEADLINE_EXCEEDED): this model is too slow now.
+            "504", "deadline",
         ))
 
     def _call_with_retry(
