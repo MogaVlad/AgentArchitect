@@ -695,7 +695,7 @@ def test_gemma_followup_keeps_system_prompt():
         assert captured["message"].startswith("System Instructions:\nSYS")
 
         # Non-Gemma models use the native system_instruction instead.
-        GeminiClient.MODEL = "gemini-2.5-flash"
+        GeminiClient.MODEL = "gemini-flash-lite-latest"
         client.send_with_context("SYS", "q", history=[{"role": "agent", "content": "a"}])
         assert captured["config"].system_instruction == "SYS"
         assert [c.role for c in captured["history"]] == ["model"]
@@ -742,7 +742,7 @@ def test_vision_tool_sends_pdf_as_a_document():
 
 
 class _ScriptedModels:
-    """Fake models API: per model, a list of behaviours ("ok", "503", "404", "key", "hang")."""
+    """Fake models API: per model, a list of behaviours ("ok", "503", "504", "404", "key", "hang")."""
 
     def __init__(self, script, hang_seconds=3):
         self.script = {m: list(v) for m, v in script.items()}
@@ -760,6 +760,8 @@ class _ScriptedModels:
             raise RuntimeError("503 UNAVAILABLE. The model is overloaded.")
         if step == "404":
             raise RuntimeError("404 NOT_FOUND. models/x is not found")
+        if step == "504":
+            raise RuntimeError("504 DEADLINE_EXCEEDED. Deadline expired before operation could complete.")
         if step == "key":
             raise RuntimeError("400 INVALID_ARGUMENT. API key not valid.")
         return type("R", (), {"text": f"answer from {model}"})()
@@ -775,7 +777,8 @@ def _scripted_client(script, **kw):
 
 def test_timeout_returns_without_waiting_for_a_stuck_request():
     import time as _t
-    c, _ = _scripted_client({GeminiClient.MODEL: ["hang"], "gemini-2.5-flash": ["hang"], "gemini-flash-lite-latest": ["hang"]}, hang_seconds=4)
+    every_model = [GeminiClient.MODEL] + GeminiClient.FALLBACK_MODELS
+    c, _ = _scripted_client({m: ["hang"] for m in every_model}, hang_seconds=4)
     original = GeminiClient.MAX_TOTAL_SECONDS
     GeminiClient.MAX_TOTAL_SECONDS = 3
     try:
@@ -799,16 +802,26 @@ def test_busy_model_falls_back_to_the_next_one():
         out = c.send_prompt("hi", status_callback=statuses.append)
     finally:
         GeminiClient.RETRY_BASE_DELAY = original
-    assert out == "answer from gemini-2.5-flash"
-    assert models.calls[-1] == "gemini-2.5-flash" and models.calls.count(GeminiClient.MODEL) == 3
-    assert "Trying the backup model gemini-2.5-flash..." in statuses
+    backup = GeminiClient.FALLBACK_MODELS[0]
+    assert out == f"answer from {backup}"
+    assert models.calls[-1] == backup and models.calls.count(GeminiClient.MODEL) == 3
+    assert f"Trying the backup model {backup}..." in statuses
     print("PASS: test_busy_model_falls_back_to_the_next_one")
 
 
 def test_retired_model_falls_back_without_retrying_it():
     c, models = _scripted_client({GeminiClient.MODEL: ["404"]})
     out = c.send_prompt("hi")
-    assert out == "answer from gemini-2.5-flash" and models.calls == [GeminiClient.MODEL, "gemini-2.5-flash"]
+    backup = GeminiClient.FALLBACK_MODELS[0]
+    assert out == f"answer from {backup}" and models.calls == [GeminiClient.MODEL, backup]
+
+
+def test_server_deadline_falls_back_to_the_next_model():
+    """Google's 504 DEADLINE_EXCEEDED (an overloaded model) moves on to a backup instead of giving up."""
+    c, models = _scripted_client({GeminiClient.MODEL: ["504"]})
+    out = c.send_prompt("hi")
+    backup = GeminiClient.FALLBACK_MODELS[0]
+    assert out == f"answer from {backup}" and models.calls == [GeminiClient.MODEL, backup]
 
 
 def test_bad_key_does_not_try_other_models():

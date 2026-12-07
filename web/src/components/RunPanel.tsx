@@ -201,31 +201,45 @@ export default function RunPanel(props: Props) {
   const [showDefinition, setShowDefinition] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  useEffect(() => {
-    setConfirmDelete(false)
-    setDeleteError(null)
-  }, [agent.id])
   const [saved, setSaved] = useState<{ name: string } | { error: string } | null>(null)
   const [saving, setSaving] = useState(false)
-  useEffect(() => setSaved(null), [result])
-  const [tab, setTab] = useState<Tab>('report')
   const [draft, setDraft] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
 
-  // After a run finishes, open the most useful tab for this kind of agent.
-  useEffect(() => {
-    if (run?.status === 'done') setTab(findsProblems && violations.length ? 'findings' : 'report')
-    else if (!hasFindings) setTab('report')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run?.status, agent.id])
+  // Which tab fits: after a run, the most useful one for this kind of agent; a selected
+  // finding or a room filter shows the findings.
+  const tabAfterRun = (): Tab => (run?.status === 'done' && findsProblems && violations.length ? 'findings' : 'report')
+  const selectionShowsFindings = () =>
+    (!!selectedFinding && !!result?.violations.some((v) => v.id === selectedFinding)) || !!spaceFilter
+  const [tab, setTab] = useState<Tab>(() => (selectionShowsFindings() ? 'findings' : tabAfterRun()))
 
-  useEffect(() => {
-    if (selectedFinding && result?.violations.some((v) => v.id === selectedFinding)) setTab('findings')
-  }, [selectedFinding, result])
-
-  useEffect(() => {
-    if (spaceFilter) setTab('findings')
-  }, [spaceFilter])
+  // When the agent, the run or the selection changes, reset or switch this panel's state.
+  // Done while rendering (React's "adjusting state when a prop changes"), so it takes
+  // effect in the same render instead of a second one from an effect.
+  const watched = { agentId: agent.id, status: run?.status, result, selectedFinding, spaceFilter }
+  const [seen, setSeen] = useState(watched)
+  if (
+    seen.agentId !== watched.agentId ||
+    seen.status !== watched.status ||
+    seen.result !== watched.result ||
+    seen.selectedFinding !== watched.selectedFinding ||
+    seen.spaceFilter !== watched.spaceFilter
+  ) {
+    setSeen(watched)
+    if (seen.agentId !== agent.id) {
+      setConfirmDelete(false)
+      setDeleteError(null)
+    }
+    if (seen.result !== result) setSaved(null)
+    let next: Tab | null = null
+    if (seen.agentId !== agent.id || seen.status !== run?.status) {
+      if (run?.status === 'done') next = tabAfterRun()
+      else if (!hasFindings) next = 'report'
+    }
+    if ((seen.selectedFinding !== selectedFinding || seen.result !== result) && selectedFinding && result?.violations.some((v) => v.id === selectedFinding)) next = 'findings'
+    if (seen.spaceFilter !== spaceFilter && spaceFilter) next = 'findings'
+    if (next && next !== tab) setTab(next)
+  }
 
   useEffect(() => {
     if (tab === 'ask' && run?.messages.length) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })

@@ -209,7 +209,7 @@ If you add `GEMINI_API_KEY` to the Vercel project, the demo uses the live model,
 | Setting | Where |
 |---|---|
 | Gemini API key | `GEMINI_API_KEY` in `.env` |
-| Model | `MODEL` and `VISION_MODEL` in `llm/gemini_client.py` (both `gemini-flash-latest`) |
+| Model | `MODEL` and `VISION_MODEL` in `llm/gemini_client.py` (both `gemini-flash-lite-latest`) |
 | Backup models | `FALLBACK_MODELS` in `llm/gemini_client.py`, tried in order. One model call, including retries and backups, is capped at `MAX_TOTAL_SECONDS` (60 s). |
 | P118 limits | `config.py`: travel distances, door and corridor widths, exit capacity and more |
 | Online demo | `AA_DEMO=1` / `AA_DEMO=0` (see [Online demo](#online-demo)) |
@@ -294,7 +294,7 @@ npm run build
 - **FastAPI** for the API
 - **React**, **TypeScript** and **Vite** for the interface
 - **pywebview** (Edge WebView2) for the desktop window
-- **Google Gemini API** (`gemini-flash-latest`) for agents and vision
+- **Google Gemini API** (`gemini-flash-lite-latest`, with `gemini-3.5-flash-lite` and `gemini-3.5-flash` as backups) for agents and vision
 - **ezdxf** for DXF files, **Pillow** for images
 - **Vercel** for the online demo
 
