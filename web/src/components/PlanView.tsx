@@ -17,7 +17,8 @@ import {
 } from '../plan'
 import type { CheckedBy, FloorPlan, Violation } from '../types'
 import { formatNumber, ruleName, withUnit } from '../wording'
-import { SeverityIcon, shapePath } from './SeverityShape'
+import { shapePath } from '../severity'
+import { SeverityIcon } from './SeverityShape'
 import { readSetting, saveSetting } from '../storage'
 
 interface Props {

@@ -36,9 +36,15 @@ export default function LegacyView({ plan, initialTemplate, onOpenAgent }: Props
     api.getComparisons().then(setPairs).catch(() => setPairs([]))
   }, [])
 
+  // Switching template clears the previous answer: it belonged to the other template.
+  const chooseTemplate = (next: string) => {
+    if (next === name) return
+    setAnswer(null)
+    setName(next)
+  }
+
   useEffect(() => {
     if (!name) return
-    setAnswer(null)
     api
       .getTemplate(name)
       .then((t) => setText(t.text))
@@ -77,7 +83,7 @@ export default function LegacyView({ plan, initialTemplate, onOpenAgent }: Props
           </p>
           <div className="job-picker" role="group" aria-label="Prompt template">
             {ordered.map((t, i) => (
-              <button key={t.name} className="job-button" aria-pressed={t.name === name} onClick={() => setName(t.name)}>
+              <button key={t.name} className="job-button" aria-pressed={t.name === name} onClick={() => chooseTemplate(t.name)}>
                 <span className="step" aria-hidden="true">
                   {stepOf(t) ?? i + 1}
                 </span>
