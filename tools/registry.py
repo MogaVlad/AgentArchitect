@@ -1,4 +1,5 @@
 import os
+import threading
 from typing import Callable, Dict, List, Optional
 from dataclasses import dataclass
 
@@ -32,13 +33,17 @@ class ToolInfo:
 
 class ToolRegistry:
     _instance = None
+    _lock = threading.Lock()
     _tools: Dict[str, ToolInfo] = {}
 
     def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._tools = {}
-            cls._instance._register_defaults()
+        # Requests run in parallel: a second one must wait until every tool is registered.
+        with cls._lock:
+            if cls._instance is None:
+                instance = super().__new__(cls)
+                cls._tools = {}
+                instance._register_defaults()
+                cls._instance = instance
         return cls._instance
 
     def _register_defaults(self):

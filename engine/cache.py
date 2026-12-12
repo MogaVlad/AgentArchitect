@@ -8,6 +8,12 @@ from models.chat import AgentResult
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "cache")
 
 
+def _number(text: str) -> Any:
+    """A browser sends 20 where Python wrote 20.0; both must give the same input hash."""
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
 class ResponseCache:
     """Cached/fallback response system for demo safety.
 
@@ -24,7 +30,7 @@ class ResponseCache:
         for value in inputs.values():
             if isinstance(value, str):
                 try:
-                    parsed = json.loads(value)
+                    parsed = json.loads(value, parse_float=_number)
                     normalized.append(json.dumps(parsed, sort_keys=True, separators=(",", ":")))
                 except (json.JSONDecodeError, TypeError):
                     normalized.append(value)

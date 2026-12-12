@@ -29,8 +29,14 @@ class AgentRunner:
     # Stands in for the model's answer when the model is switched off (online demo).
     MODEL_OFF = "[Error: model off] The online demo doesn't call the model."
 
-    def __init__(self, gemini_client: Optional[GeminiClient] = None):
+    def __init__(
+        self,
+        gemini_client: Optional[GeminiClient] = None,
+        summarize: Optional[Callable[[Dict[str, str], Dict[str, str]], str]] = None,
+    ):
         self.client = gemini_client or GeminiClient()
+        # Turns (tool_results, inputs) into the totals the app shows, so the report uses the same.
+        self.summarize = summarize
         # False in the online demo without an API key: answers come from the saved ones only.
         self.use_model = True
         self.prompt_builder = PromptBuilder()
@@ -59,6 +65,8 @@ class AgentRunner:
 
         _status("Assembling prompt...")
         system_prompt = self.prompt_builder.build_system_prompt(definition, tool_results)
+        if self.summarize:
+            system_prompt += self.summarize(tool_results, inputs)
         user_prompt = self.prompt_builder.build_user_prompt(inputs)
 
         if self.use_model:

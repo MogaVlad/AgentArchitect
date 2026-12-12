@@ -100,7 +100,15 @@ export default function App() {
     setPlanDetail(null)
     setSelectedFinding(null)
     setSpaceFilter(null)
-    api.getPlan(planId).then(setPlanDetail).catch((e) => setLoadError(String(e.message ?? e)))
+    // A plan that arrives after another one was picked must not replace it on the drawing.
+    let current = true
+    api
+      .getPlan(planId)
+      .then((plan) => current && setPlanDetail(plan))
+      .catch((e) => current && setLoadError(String(e.message ?? e)))
+    return () => {
+      current = false
+    }
   }, [planId])
 
   // ── Floor plan list: add, remove, restore ──

@@ -72,7 +72,7 @@ def _writable() -> None:
 def runner() -> AgentRunner:
     global _runner
     if _runner is None:
-        _runner = AgentRunner()
+        _runner = AgentRunner(summarize=findings_summary)
         _runner.use_model = MODEL_ON
     return _runner
 
@@ -374,13 +374,13 @@ def _collect_violations(payload: Any, out: List[dict]) -> None:
 def extract_violations(
     tool_results: Dict[str, Any], outputs: Dict[str, Any], given: Optional[List[dict]] = None,
 ) -> List[dict]:
-    """Findings for the UI, most trustworthy source first: the tools' own output,
-    then findings handed in from an earlier agent, then the model's JSON."""
+    """Findings for the UI: the tools' own output plus the findings handed in from an earlier
+    agent, or the model's JSON when there are none. An agent that runs fewer tools than the
+    Egress Validator keeps its findings this way, so the score stays the same along the pipeline."""
     found: List[dict] = []
     for value in tool_results.values():
         _collect_violations(value, found)
-    if not found and given:
-        found = [v for v in given if isinstance(v, dict)]
+    found.extend(v for v in given or [] if isinstance(v, dict))
     if not found:
         for key, value in outputs.items():
             if key != "response":
@@ -431,6 +431,30 @@ def _merge_violations(found: List[dict]) -> List[dict]:
             unique[slot[same]] = v
     unique.sort(key=lambda v: _SEVERITY.get(str(v.get("severity", "")).lower(), 9))
     return unique
+
+
+def findings_summary(tool_results: Dict[str, str], inputs: Dict[str, str]) -> str:
+    """The totals the page shows next to the report, for the model to repeat. The raw tool output
+    has duplicates, so a model that counts it itself ends up with other numbers."""
+    given = next((v for k, v in inputs.items() if "violation" in k.lower()), None)
+    if given is None and not {"p118_validator", "structural_checker", "exit_load"} & tool_results.keys():
+        return ""  # not an agent that reports findings
+    try:
+        given = json.loads(given or "[]")
+    except (TypeError, ValueError):
+        given = []
+    found = extract_violations(tool_results, {}, given if isinstance(given, list) else [])
+    m = ToolRegistry().get_tool("metrics")({"violations": found})
+    lines = [f"  - {v.get('id')} ({v.get('severity')}): {v.get('rule')} at {v.get('location')}" for v in found]
+    return "\n".join([
+        "", "",
+        "FINAL FINDINGS — the engineer sees these totals next to your report. Use exactly these findings "
+        "and numbers; never count the raw tool results yourself, because they contain duplicates.",
+        f"  Status: {m['pass_fail']}. Compliance score: {m['compliance_score']}/100. Total: {m['total_violations']} "
+        f"(critical {m['critical_count']}, major {m['major_count']}, minor {m['minor_count']}, info {m['info_count']}).",
+        *lines,
+        "Write plain Markdown. Don't use LaTeX or $...$ for numbers, units or symbols.",
+    ])
 
 
 def _finite(value: Any) -> Any:

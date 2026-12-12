@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 import api.app as api_app
 from api.plans import PlanStore
+from engine.cache import ResponseCache
 from engine.runner import AgentRunner
 from llm.gemini_client import GeminiClient
 
@@ -409,9 +410,10 @@ def test_without_saved_answer_the_tools_write_the_report():
     assert "UNAVAILABLE" not in res.text
 
 
-def test_compliant_plan_tools_report_says_it_passes():
+def test_compliant_plan_tools_report_says_it_passes(tmp_path):
     client, _ = _client()
     api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["service_error"]))
+    api_app._runner.cache = ResponseCache(str(tmp_path))  # no saved answers
     res = client.post("/api/agents/egress_validator/run", json={"plan_id": "example_compliant"})
     result = json.loads(res.text.splitlines()[-1])
     assert result["success"] and result["answer_source"] == "tools" and result["violations"] == []

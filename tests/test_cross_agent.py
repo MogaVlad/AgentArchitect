@@ -5,6 +5,7 @@ conversational follow-ups across all agents.
 """
 import sys
 import os
+import glob
 import json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -93,32 +94,37 @@ def test_egress_validator_finds_violations_per_plan():
     print("PASS: test_egress_validator_finds_violations_per_plan")
 
 
+# These two need only the plan. The others also need its findings: see test_saved_answers.py.
+PLAN_ONLY_AGENTS = ["floor_plan_parser", "egress_validator"]
+
+
 def test_cache_coverage_all_agents_all_plans():
-    """Every agent has a usable cache entry for every plan."""
+    """The agents that need only the plan have a usable cache entry for every plan."""
     cache = ResponseCache()
 
     for plan_name in PLANS:
         plan = FloorPlan.load_from_json(f"data/floor_plans/{plan_name}.json")
         inputs = {"parsed_plan": json.dumps(plan.to_dict())}
 
-        for agent_id in AGENT_IDS:
+        for agent_id in PLAN_ONLY_AGENTS:
             cached = cache.get_cached_result(agent_id, inputs)
             assert cached is not None, f"Missing cache: {agent_id} + {plan_name}"
             assert cached.agent_id == agent_id
             assert len(cached.explanation) > 50, f"Cache too short: {agent_id} + {plan_name}"
 
-    print(f"PASS: test_cache_coverage_all_agents_all_plans ({len(AGENT_IDS)} x {len(PLANS)} = {len(AGENT_IDS)*len(PLANS)} entries)")
+    print(f"PASS: test_cache_coverage_all_agents_all_plans ({len(PLAN_ONLY_AGENTS)} x {len(PLANS)} entries)")
 
 
 def test_cache_followups_all_agents():
-    """Every agent has at least one follow-up cached for the office plan."""
-    cache = ResponseCache()
-    plan = FloorPlan.load_from_json("data/floor_plans/example_office.json")
-    inputs = {"parsed_plan": json.dumps(plan.to_dict())}
-
+    """Every agent that reports on a plan has a follow-up answer saved for the office plan."""
     for agent_id in AGENT_IDS:
-        cached = cache.get_cached_result(agent_id, inputs)
-        assert cached is not None, f"No cache for {agent_id}"
+        if agent_id == "floor_plan_parser":
+            continue
+        followups = []
+        for path in glob.glob(f"data/cache/{agent_id}_*.json"):
+            with open(path, encoding="utf-8") as f:
+                followups += json.load(f)["followups"]
+        assert any(x["question"] and len(x["response"]) > 50 for x in followups), f"No follow-up for {agent_id}"
 
     print("PASS: test_cache_followups_all_agents")
 
