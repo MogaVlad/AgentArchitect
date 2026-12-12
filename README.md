@@ -4,9 +4,7 @@
 
 # AgentArchitect
 
-**Fire-safety review agents for civil engineers**
-
-Check floor plans against the Romanian **P118** fire-safety standard with AI agents whose findings are measured by real tools, not guessed by a model.
+**AI agents that review floor plans for fire safety**
 
 [**Try the online demo →**](https://agent-architect-demo.vercel.app)
 
@@ -16,292 +14,136 @@ Check floor plans against the Romanian **P118** fire-safety standard with AI age
 
 </div>
 
-![AgentArchitect reviewing the Example Office floor plan: findings on the drawing, a revision cloud around the selected finding, and the title block showing FAIL, 0/100](docs/screenshot.jpg)
+AgentArchitect helps civil engineers check a building's floor plan against **P118**, the Romanian fire-safety standard. You give it a plan, and its AI agents find the problems, mark them on the drawing, explain why they matter and suggest how to fix them.
 
-Built at **PoliHack v.19** (App Development track, theme *"Apps that encourage AI adoption"*) by **The Bity Ministry of Vibes & Prayers**.
+Engineers can already paste a plan into a chatbot, but the chatbot guesses the distances and the rules, and nobody can verify its answer. In AgentArchitect, **tools do the measuring and the AI does the explaining**. Every finding comes with the measured value, the limit and, where there is one, the P118 article. The score and the pass or fail result never come from the AI.
 
----
+It supports an engineer's review and doesn't replace it: the agents recommend, the engineer decides.
 
-## Contents
+![AgentArchitect reviewing the Example Office floor plan, with findings marked on the drawing and listed beside it](docs/screenshot.jpg)
 
-- [Why](#why)
-- [What it does](#what-it-does)
-- [Getting started](#getting-started)
-- [Using AgentArchitect](#using-agentarchitect)
-- [Online demo](#online-demo)
-- [Configuration](#configuration)
-- [Development](#development)
-- [Project structure](#project-structure)
-- [Tech stack](#tech-stack)
-- [License](#license)
+## Features
 
----
+- **A full review in four steps.** Four agents read the plan, check it, explain the problems and propose fixes.
+- **Findings on the drawing.** The plan is drawn like an architect's sheet, with a marker for each problem. Click a finding to circle it, or click a room to see only its findings.
+- **Your own drawings.** Reads DXF, PDF, image and JSON floor plans. Five example plans are included.
+- **Follow-up questions.** Ask an agent about its report. It remembers the plan, the measurements and what it already told you.
+- **Your own agents.** Build an agent without code: choose its goal, inputs, outputs, rules and tools.
+- **Prompt or agent.** See the same job done with a plain prompt and with an agent, side by side.
+- **Works when the AI doesn't.** If the model is busy or unreachable, the app tries backup models, then uses a saved answer or writes a report from the tool results, and tells you which one you're reading.
 
-## Why
+## The agents
 
-Engineers already paste floor-plan data into chatbots and get back prose they can't verify, reuse or build on:
+| Step | Agent | Its role | Tools it uses |
+|:---:|---|---|---|
+| 1 | **Floor Plan Parser** | Turns a drawing into a structured plan the other agents can read | DXF parser, vision parser |
+| 2 | **Egress Validator** | Checks the plan against P118 and lists every problem | P118 validator, evacuation pathfinding, structural checker, exit load, blocked route check, room schedule |
+| 3 | **Evacuation Diagnoser** | Explains the problems in plain language, ranked by the risk to people | Compliance metrics |
+| 4 | **Exit Placement Advisor** | Proposes fixes, ranked by impact against effort | P118 validator, evacuation pathfinding, exit load |
 
-- **No tools:** the model guesses distances and rules instead of computing them.
-- **No structure:** the answer is free text, not data the next step can use.
-- **No follow-up:** asking again means resending the whole prompt.
-- **No reuse:** every engineer writes their own prompts.
+## The tools
 
-AgentArchitect packages the work into **agents**: each has a defined role, typed inputs and outputs, explicit rules, and tools that do the measuring. The model only writes its answer from the tool results, and the score and pass/fail come from the tools, never from the model.
+The tools are ordinary code, so the same plan always gives the same measurements. The one exception is the vision parser, which uses AI to read images. Agents you build can use any of them.
 
-## What it does
-
-### A review pipeline of four agents
-
-| Step | Agent | What it does |
-|---|---|---|
-| 1 | **Floor Plan Parser** | Turns a drawing (DXF, PDF, image or JSON) into the structured floor plan the other agents use. |
-| 2 | **Egress Validator** | Checks the plan against P118 and lists every violation with its location, measured value, limit and article. |
-| 3 | **Evacuation Diagnoser** | Explains the violations in plain language and ranks them by real-world risk. |
-| 4 | **Exit Placement Advisor** | Proposes fixes, ranked by impact against effort. |
-
-You can also **build your own agents**: choose what they do, their inputs, outputs and rules, and which tools they may use.
-
-### Tools do the measuring
-
-| Tool | Measures |
+| Tool | What it does |
 |---|---|
-| **P118 validator** | Travel distance to exits, exit count and capacity, door and corridor widths, dead-end corridors, room exits, emergency lighting, and values close to a limit. |
-| **Evacuation pathfinding** | The shortest route from every room to an exit (Dijkstra's algorithm over rooms, corridors and doors). |
-| **Structural checker** | Rooms with no way out, dead ends, overlapping spaces, rooms without doors and other data problems. |
-| **Exit load** | Which exit each room's occupants head for, and whether its width can take them (80 people per metre). |
-| **Blocked route check** | Which rooms lose every way out if one corridor, exit or shared door is blocked. |
-| **Room schedule** | Each space's area measured from its outline against the declared area, and totals per floor and room type. |
-| **Compliance metrics** | Findings by severity, a compliance score and PASS/FAIL. |
-| **DXF parser** and **vision parser** | CAD files read exactly, PDFs and images read by Gemini Vision. |
+| **P118 validator** | Checks travel distances, door and corridor widths, the number of exits, exit capacity and emergency lighting, and warns about values close to a limit |
+| **Evacuation pathfinding** | Finds the shortest way out of every room with Dijkstra's algorithm, measured door to door |
+| **Structural checker** | Finds rooms with no way out, dead-end corridors, overlapping spaces and missing or wrong data |
+| **Exit load** | Works out which exit each room's occupants will use, and whether that exit is wide enough for them |
+| **Blocked route check** | Blocks each corridor, exit and shared door in turn and lists the rooms that would be trapped |
+| **Room schedule** | Measures every space and compares it with its declared area |
+| **Compliance metrics** | Counts the findings by severity and calculates the score and the pass or fail result |
+| **DXF parser** | Reads rooms, corridors, doors and walls from CAD files |
+| **Vision parser** | Reads PDFs and images with Gemini Vision |
 
-### A drawing you can read
+## Setup
 
-The plan is drawn like an architect's sheet, in a dark blueprint or light drafting theme. Findings appear as markers (octagon critical, triangle major, circle minor), and rooms are hatched by their worst finding. Selecting a finding circles it with a revision cloud and its measured value and limit. A title block records the plan, scale, date, the agent that checked it, and the result.
+To look around without installing anything, open the [online demo](https://agent-architect-demo.vercel.app). It runs the real tools on the example plans, but uses saved answers instead of calling the AI.
 
-### Learn the difference
+To run the full app, you need:
 
-Two views show what agents add over plain prompting: **Plain prompting** (a template, pasted data, raw text back) and **Prompt or agent** (the same job written both ways, side by side).
+- [Git](https://git-scm.com/downloads)
+- [Python 3.13](https://www.python.org/downloads/)
+- [Node.js](https://nodejs.org/) 22.12 or later
+- A free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). This is optional: without it, the tools still check any JSON plan, and the report is a saved answer or is written from the tool results.
 
-### Dependable when the model isn't
+The commands below are for Windows PowerShell.
 
-If the model is busy or unreachable, AgentArchitect tries backup models, gives up after 60 seconds, and then uses a saved answer for the example plans or writes a report from the tool results. It always says so plainly at the top of the findings, and never shows raw error text or keys.
-
----
-
-## Getting started
-
-### Requirements
-
-- **Python 3.13** (3.12 should also work)
-- **Node.js 20 or later**, to build the interface
-- A **Gemini API key** from [Google AI Studio](https://aistudio.google.com/apikey), for live answers. Without one, the app still runs and uses saved answers for the example plans.
-
-The commands are for Windows PowerShell. On macOS or Linux, use `python3` instead of `py -3.13` and `venv/bin/python` instead of `venv\Scripts\python`.
-
-### 1. Install
+**1. Download the project**
 
 ```powershell
 git clone https://github.com/MogaVlad/AgentArchitect.git
 cd AgentArchitect
+```
+
+**2. Install the Python packages**
+
+```powershell
 py -3.13 -m venv venv
 venv\Scripts\python -m pip install -r requirements-desktop.txt
 ```
 
-`requirements-desktop.txt` installs the server packages from `requirements.txt` plus pywebview for the desktop window.
+**3. Add your Gemini API key** (optional)
 
-### 2. Add your API key
-
-Create a file named `.env` in the project folder:
+Create a file named `.env` in the project folder with this line. Git ignores the file, so your key stays on your computer.
 
 ```
-GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_API_KEY=your_key_here
 ```
 
-`.env` is ignored by git, so your key stays on your machine.
-
-### 3. Run it
-
-**As a desktop app (recommended):**
+**4. Start the app**
 
 ```powershell
 venv\Scripts\python desktop.py
 ```
 
-The app opens in its own window. The first launch builds the interface (this needs Node.js) and puts an **AgentArchitect shortcut on your desktop**. From then on, open it from the shortcut like any other app.
+The first start takes a little longer, because it builds the interface. It also puts an **AgentArchitect** shortcut on your desktop, so next time you can open it like any other app.
 
-- Opening the shortcut while the app is running brings its window to the front.
-- If you delete the shortcut, it isn't recreated. `venv\Scripts\python desktop.py --shortcut` puts it back, also after moving the project folder.
-- The interface is rebuilt automatically whenever its source changes.
-- The server log goes to `%LOCALAPPDATA%\AgentArchitect\desktop.log`.
-- It uses Microsoft Edge WebView2, which is part of Windows 10 and 11.
+<details>
+<summary><b>Run it in a browser instead</b> (also for macOS and Linux)</summary>
 
-**In a browser:**
+<br>
+
+Follow steps 1 to 3, then build the interface and start the server:
 
 ```powershell
 cd web
 npm install
 npm run build
 cd ..
-venv\Scripts\python -m uvicorn api.app:app --port 8000
+venv\Scripts\python -m uvicorn server:app --port 8000
 ```
 
-Then open http://localhost:8000.
+Open http://localhost:8000.
 
-**For development, with hot reload:** run the API as above in one terminal, and `npm run dev` in `web/` in another, then open http://localhost:5173.
-
----
-
-## Using AgentArchitect
-
-1. **Pick a floor plan** in the top bar. Five example plans are included (an office, a hospital, a school, a borderline case and a fully compliant office). **Add floor plan…** in the same menu adds your own JSON plan.
-2. **Choose an agent** in the left column and **run it**. Each tool step is shown as it runs.
-3. **Read the result.** Findings appear on the drawing and in the **Findings** list. Click a finding to circle it on the plan, or click a room to list only its findings. The **Report** tab has the agent's written answer.
-4. **Ask follow-up questions** in the **Follow-up** tab, up to 10 per run. The agent keeps the plan, the measurements and its report in mind.
-
-Good to know:
-
-- The Diagnoser and the Advisor build on your latest Egress Validator run for the same plan, and offer to run it first if needed.
-- To parse a drawing, choose the **Floor Plan Parser**, add a DXF, PDF, image or JSON file in its **Drawing** menu, and run it. The result is previewed on the sheet, and **Save as floor plan** adds it to the plan menu. DWG files aren't supported; convert them to DXF first, for example with the free ODA File Converter.
-- **New agent** opens the agent builder. New agents must be about civil engineering, are saved to `user_agents/`, and can be deleted later. Built-in agents can't be deleted.
-- Both side bars can be hidden from the top bar or resized by dragging their edges. The agent list also folds to an icon strip.
-- Plans and drawings you add are copied into `user_plans/` and `user_sources/`. Removing them deletes only the copy, never your original file.
-
-<details>
-<summary>DXF layer names the parser recognises</summary>
-
-| Entity | Layers |
-|---|---|
-| Walls | `A-WALL`, `WALL`, `WALLS`, `S-WALL`, `AR-WALL` |
-| Doors | `A-DOOR`, `DOOR`, `DOORS`, `AR-DOOR` |
-| Rooms | `A-ROOM`, `ROOM`, `ROOMS`, `A-AREA`, `SPACE` |
-| Corridors | `A-CORRIDOR`, `CORRIDOR`, `HALL`, `HALLWAY` |
-| Windows | `A-GLAZ`, `WINDOW`, `WIN` |
-
-On other layers, closed polylines become rooms or corridors (by their proportions), arcs become doors and lines become walls.
+On macOS and Linux, use `python3.13` instead of `py -3.13`, `venv/bin/python` instead of `venv\Scripts\python`, and `requirements.txt` instead of `requirements-desktop.txt`.
 
 </details>
 
----
+## Using the app
 
-## Online demo
+1. **Pick a floor plan** in the top bar, or add your own JSON plan there. To use a DXF, PDF or image, add it in the **Floor Plan Parser**, run the agent, then choose **Save as floor plan**.
+2. **Run the Egress Validator** to check the plan.
+3. **Read the findings** on the drawing and in the list. The **Report** tab has the agent's written answer.
+4. **Run the Evacuation Diagnoser and the Exit Placement Advisor** for the explanation and the fixes. They build on the check you just ran.
+5. **Ask follow-up questions** in the **Follow-up** tab, up to 10 per run.
 
-**[agent-architect-demo.vercel.app](https://agent-architect-demo.vercel.app)** is a read-only demo for visitors:
+To change the AI model, the P118 limits or the DXF layer names, or to host your own demo, see [Configuration](docs/configuration.md).
 
-- The agents answer from saved answers for the example plans, without calling the model. The findings, score and drawing are still measured live by the tools. A plan without a saved answer gets a report written from the tool results.
-- Adding or removing plans, drawings and agents, saving parsed plans and follow-up questions are switched off. The Floor Plan Parser reads the example plans as its drawings.
+## Who built it
 
-<details>
-<summary>Deploying your own copy to Vercel</summary>
+AgentArchitect began at the **PoliHack v19** hackathon in April 2026, where the four of us built the first version as a Python desktop app and placed 4th in the App Development category. Since November 2026, Vlad and Naomi have kept improving it: it has a new interface, more tools, more accurate measurements and an online demo.
 
-1. On vercel.com, choose **Add New → Project**, import the repository, and pick the **FastAPI** app when Vercel lists the apps it found.
-2. Deploy. No settings or environment variables are needed: `vercel.json` builds the interface, `pyproject.toml` lists the server packages and points Vercel at `server.py`, and `.python-version` selects Python 3.13.
-
-Demo mode turns itself on when Vercel sets `VERCEL=1`. To try it locally, set `AA_DEMO=1` before starting the API (`$env:AA_DEMO="1"` in PowerShell); `AA_DEMO=0` turns it off, even on Vercel.
-
-If you add `GEMINI_API_KEY` to the Vercel project, the demo uses the live model, but follow-up questions stay off, because Vercel may answer each request from a different copy of the server. A public page with your key lets anyone use your quota, so add a limit on runs first.
-
-</details>
-
----
-
-## Configuration
-
-| Setting | Where |
-|---|---|
-| Gemini API key | `GEMINI_API_KEY` in `.env` |
-| Model | `MODEL` and `VISION_MODEL` in `llm/gemini_client.py` (both `gemini-flash-lite-latest`) |
-| Backup models | `FALLBACK_MODELS` in `llm/gemini_client.py`, tried in order. One model call, including retries and backups, is capped at `MAX_TOTAL_SECONDS` (60 s). |
-| P118 limits | `config.py`: travel distances, door and corridor widths, exit capacity and more |
-| Online demo | `AA_DEMO=1` / `AA_DEMO=0` (see [Online demo](#online-demo)) |
-
-To check which models your key can use, and why any fail, run:
-
-```powershell
-venv\Scripts\python scripts\check_models.py
-```
-
----
-
-## Development
-
-Run the tests:
-
-```powershell
-venv\Scripts\python -m pytest
-```
-
-All tests run offline except `test_full_pipeline_with_llm`, which calls the Gemini API when a key is set in `.env`. To stay offline:
-
-```powershell
-venv\Scripts\python -m pytest -k "not full_pipeline_with_llm"
-```
-
-Check the interface for type errors, lint it and build it:
-
-```powershell
-cd web
-npx tsc -b
-npm run lint
-npm run build
-```
-
-`requirements.txt` and `pyproject.toml` must list the same server packages (Vercel installs from `pyproject.toml`). A test checks this.
-
----
-
-## Project structure
-
-```
-.
-├── api/                     # FastAPI server for the interface
-│   ├── app.py               # Endpoints: agents, plans, drawings, runs, demo mode
-│   ├── plans.py, sources.py # Floor plans and drawings you add
-│   ├── model_errors.py      # Plain explanations for model errors
-│   └── tool_report.py       # Report written from tool results
-├── web/                     # Interface (React, TypeScript, Vite)
-│   └── src/
-│       ├── App.tsx          # Layout and state: plans, agents, runs
-│       ├── components/      # Drawing, agent list, run panel, learning views, builder
-│       ├── plan.ts          # Drawing geometry
-│       └── wording.ts       # Plain-language names for tools and rules
-├── engine/                  # Agent runner, prompts, conversations, saved answers
-├── llm/gemini_client.py     # Gemini client: retries, backup models, time limit, vision
-├── tools/                   # Validator, pathfinding, checker, exit load, routes, schedule, metrics, DXF
-├── models/                  # Agent, floor plan, violation and chat models
-├── data/
-│   ├── agents/              # Built-in agent definitions
-│   ├── floor_plans/         # Example floor plans
-│   └── cache/               # Saved answers for the example plans
-├── prompts/                 # Prompt templates for Plain prompting
-├── desktop.py               # Desktop app: the interface in its own window
-├── server.py                # Entry point for hosting (Vercel)
-├── config.py                # P118 limits, paths, demo mode
-├── scripts/                 # Model check, icon generator, cache tools
-├── assets/                  # App icon
-├── docs/                    # README screenshot
-├── tests/                   # API, engine, tools, models, demo mode
-├── requirements.txt         # Server packages
-├── requirements-desktop.txt # Server packages plus pywebview
-├── pyproject.toml           # Server packages and entry point for Vercel
-└── vercel.json              # Vercel build settings
-```
-
----
-
-## Tech stack
-
-- **Python** engine: tools, agent runner and Gemini client
-- **FastAPI** for the API
-- **React**, **TypeScript** and **Vite** for the interface
-- **pywebview** (Edge WebView2) for the desktop window
-- **Google Gemini API** (`gemini-flash-lite-latest`, with `gemini-3.5-flash-lite` and `gemini-3.5-flash` as backups) for agents and vision
-- **ezdxf** for DXF files, **Pillow** for images
-- **Vercel** for the online demo
-
----
+| | At the hackathon | Since then |
+|---|---|---|
+| **Vlad-Mihai Moga**<br>[@MogaVlad](https://github.com/MogaVlad) | Team lead. Came up with the idea, and gave the pitch and live demo. Built the shared data models and example plans, and the first working agent builder, agent runner and prompt-or-agent comparison. | Redesigned the app and rebuilt its interface in React with a FastAPI server. Added the exit load, blocked route and room schedule tools, the backup AI models, the new desktop app and the online demo. |
+| **Naomi-Aida Mudure**<br>[@mnaomii](https://github.com/mnaomii) | Built the agent engine: prompts, follow-up conversations, the Gemini connection and saved answers. Added DXF support. | Made the measurements more accurate, removed duplicate findings, made runs stop properly, secured the local server and set up automatic test runs. |
+| **George-Sebastian Matenciuc**<br>[@MatenciucSebastian](https://github.com/MatenciucSebastian) | Built the measuring tools: the P118 validator, pathfinding, structural checker and metrics. Wrote the agent definitions and moved the app to PyQt6. | |
+| **Ana-Maria Micle**<br>[@ana-m-13](https://github.com/ana-m-13) | Designed and built the look of the original desktop app: its screens, light and dark themes, icons and animations. | |
 
 ## License
 
-Licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+[GNU General Public License v3.0](LICENSE). The licenses of the packages we use are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 
 Copyright (c) 2026 Moga Vlad-Mihai, Matenciuc George-Sebastian, Micle Ana-Maria, Mudure Naomi-Aida (The Bity Ministry of Vibes & Prayers).
