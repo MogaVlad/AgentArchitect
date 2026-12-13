@@ -1,6 +1,7 @@
 """Tests for the HTTP API used by the React UI (api/app.py). Offline: the model is faked."""
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -290,6 +291,20 @@ def test_built_ui_route_serves_only_its_own_files():
     res = client.get("/..%2F..%2Fapi%2Fapp.py")
     assert res.status_code == 200 and "<!doctype html>" in res.text.lower()
     assert "FastAPI" not in res.text
+    # Link previews may check an address with HEAD before they fetch it.
+    assert client.head("/").status_code == 200
+    photo = client.head("/link-preview.jpg")
+    assert photo.status_code == 200 and photo.headers["content-type"] == "image/jpeg"
+
+
+def test_link_preview_photo_exists():
+    from PIL import Image
+
+    web = os.path.join(api_app.ROOT, "web")
+    with open(os.path.join(web, "index.html"), encoding="utf-8") as f:
+        tags = dict(re.findall(r'<meta property="og:([a-z:]+)" content="([^"]*)"', f.read()))
+    with Image.open(os.path.join(web, "public", tags["image"].rsplit("/", 1)[1])) as photo:
+        assert photo.size == (int(tags["image:width"]), int(tags["image:height"]))
 
 
 def _new_agent(**overrides):

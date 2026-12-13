@@ -909,7 +909,8 @@ def list_comparisons():
 if os.path.isdir(WEB_DIST):
     app.mount("/assets", StaticFiles(directory=os.path.join(WEB_DIST, "assets")), name="assets")
 
-    @app.get("/{path:path}", include_in_schema=False)
+    # HEAD too: sites that show link previews may ask for it before they fetch the page.
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str):
         # Unknown API paths are errors, not the UI page.
         if path == "api" or path.startswith("api/"):
