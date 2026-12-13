@@ -1,6 +1,6 @@
 {
   "id": "school_floor1",
-  "name": "Example School — Ground Floor",
+  "name": "Compliant School — Ground Floor",
   "floor": 0,
   "building_use": "school",
   "fire_stability_level": "II",
