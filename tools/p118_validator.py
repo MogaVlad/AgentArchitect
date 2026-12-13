@@ -13,7 +13,7 @@ Dead-end corridors are the structural checker's job, so each one is reported onc
 
 from typing import List, Dict
 from models.violations import Violation
-from tools.pathfinding import find_all_travel_distances, _extract_plan_data, _build_graph, _find_exit_nodes
+from tools.pathfinding import find_all_travel_distances, _extract_plan_data, _build_graph
 from tools.pathfinding import one_direction_rooms
 import config
 
@@ -333,7 +333,6 @@ def _check_room_exit_count(inputs: Dict) -> List[dict]:
     violations = []
     plan_data = _extract_plan_data(inputs)
     graph = _build_graph(plan_data)
-    exit_nodes = _find_exit_nodes(plan_data)
 
     for room in plan_data.get("rooms", []):
         rid = room["id"]
@@ -350,8 +349,9 @@ def _check_room_exit_count(inputs: Dict) -> List[dict]:
             ))
             continue
 
-        neighbors = graph.get(rid, {})
-        door_count = len(neighbors)
+        # Ways out: the spaces its doors lead to, plus the exits in the room itself.
+        own_exits = sum(1 for ex in plan_data.get("exits", []) if ex.get("room_id") == rid)
+        door_count = len(graph.get(rid, {})) + own_exits
 
         if door_count < config.P118_ROOM_MIN_EXITS_HIGH_OCC:
             violations.append(_make_violation(

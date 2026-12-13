@@ -15,11 +15,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 
 import api.app as api_app
+from api.sources import SourceStore
 from engine.cache import ResponseCache
 from engine.runner import AgentRunner
 from tools.exit_options import find_exit_options
 
 PLANS = ["example_office", "example_hospital", "example_school", "example_borderline", "example_compliant"]
+EXIT_RULES = {"travel_distance", "dead_end_corridor", "exit_count", "room_exit_count", "exit_capacity", "exit_load", "blocked_room"}
 BUILDS_ON_FINDINGS = ["evacuation_diagnoser", "exit_placement_advisor"]
 
 
@@ -80,6 +82,16 @@ def test_the_validator_answer_was_recorded_for_the_current_findings(run, plan):
     assert _problems(recorded) == _problems(run("egress_validator", plan_id=plan)["violations"])
 
 
+@pytest.mark.parametrize("plan", PLANS[:4])
+def test_the_parser_answer_gives_back_the_plan_in_the_drawing(run, monkeypatch, plan):
+    monkeypatch.setattr(api_app, "sources", SourceStore(api_app.PLANS_DIR))
+    result = run("floor_plan_parser", source_id=f"{plan}.json")
+    assert result["answer_source"] == "saved" and result["parsed_by"] == "model"
+    expected = api_app._read_plan(plan)
+    for part in ("rooms", "corridors", "doors", "exits"):
+        assert result["parsed_plan"][part] == expected[part], part
+
+
 @pytest.mark.parametrize("plan", PLANS)
 def test_the_advisor_only_claims_what_was_measured(run, plan):
     findings = run("egress_validator", plan_id=plan)["violations"]
@@ -100,7 +112,10 @@ def test_the_advisor_only_claims_what_was_measured(run, plan):
     assert not resolved & unaddressed and not noted & (resolved | unaddressed)
     for p in proposals:
         if p.get("side"):  # a new exit: on a wall that faces outside, resolving only what was measured
-            assert {where[ids[i]] for i in p["resolves"]} <= set(options[p["space"], p["side"]]), p["id"]
+            claimed = {where[ids[i]] for i in p["resolves"]}
+            # The same proposal may also widen a corridor, say; that part isn't the exit's doing.
+            claimed = {c for c in claimed if c.split(" at ")[0] in EXIT_RULES}
+            assert claimed <= set(options[p["space"], p["side"]]), p["id"]
 
 
 def test_the_app_names_the_findings_a_report_forgot():

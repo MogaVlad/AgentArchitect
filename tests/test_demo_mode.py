@@ -102,8 +102,8 @@ def test_plain_prompting_matches_a_pasted_example_plan_by_content(demo):
 
 
 def test_a_json_drawing_that_is_a_floor_plan_is_shown_when_the_answer_has_none(demo):
-    # This saved parser answer is prose; the example JSON file itself is the plan.
-    _, result = _run(demo, "floor_plan_parser", source_id="example_hospital.json")
+    # No saved parser answer for this one; the example JSON file itself is the plan.
+    _, result = _run(demo, "floor_plan_parser", source_id="example_compliant.json")
     assert result["parsed_by"] == "json" and result["parse_error"] is None
-    with open(os.path.join(api_app.PLANS_DIR, "example_hospital.json"), encoding="utf-8") as f:
+    with open(os.path.join(api_app.PLANS_DIR, "example_compliant.json"), encoding="utf-8") as f:
         assert len(result["parsed_plan"]["rooms"]) == len(json.load(f)["rooms"])

@@ -350,6 +350,16 @@ def test_finding_ids_are_the_same_on_every_run():
     assert [v["id"] for v in check(plan)] == [v["id"] for v in check(plan)]
 
 
+def test_room_exit_count_includes_the_rooms_own_exits():
+    """The school gym (60 people) has a door to the corridor and an exit of its own: two ways out."""
+    with open("data/floor_plans/example_school.json", encoding="utf-8") as f:
+        plan = json.load(f)
+    assert not [v for v in validate_p118(plan) if v["rule"] == "room_exit_count" and v["severity"] == "critical"]
+    plan["exits"] = [e for e in plan["exits"] if e["room_id"] != "R6"]
+    found = [v for v in validate_p118(plan) if v["rule"] == "room_exit_count" and v["severity"] == "critical"]
+    assert [(v["location"], v["measured_value"]) for v in found] == [("R6", 1.0)]
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("TOOL TESTS - Phase 1")

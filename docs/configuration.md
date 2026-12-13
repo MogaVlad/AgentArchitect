@@ -32,7 +32,7 @@ The online demo shows AI answers recorded for the five example plans. After chan
 venv\Scripts\python scripts\record_saved_answers.py
 ```
 
-It makes about 20 calls to Gemini. Read the new answers in `data/cache` before you publish them, because the model can still get something wrong.
+It makes about 30 calls to Gemini. To record only some of them, add `--agent` or `--plan` (see the top of the script). Read the new answers in `data/cache` before you publish them, because the model can still get something wrong.
 
 ## Desktop app
 
