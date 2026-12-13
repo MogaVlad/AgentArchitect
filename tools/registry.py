@@ -55,6 +55,7 @@ class ToolRegistry:
         from tools.exit_load import compute_exit_load
         from tools.route_redundancy import check_route_redundancy
         from tools.room_schedule import build_room_schedule
+        from tools.exit_options import find_exit_options
 
         def structural_check_all(inputs):
             """Combined structural checker — runs all three sub-checks."""
@@ -185,6 +186,14 @@ class ToolRegistry:
             "FloorPlan",
             "Area schedule",
             build_room_schedule,
+        )
+        self.register_tool(
+            "exit_options",
+            "New Exit Check",
+            "Tries one more exit on every wall that faces outside and measures which findings it would remove",
+            "FloorPlan",
+            "Exit options with the findings each resolves",
+            find_exit_options,
         )
 
     def register_tool(

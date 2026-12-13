@@ -457,6 +457,27 @@ def findings_summary(tool_results: Dict[str, str], inputs: Dict[str, str]) -> st
     ])
 
 
+def left_out_note(violations: List[Dict[str, Any]], outputs: Dict[str, Any]) -> str:
+    """A line naming the findings a report with fix proposals forgot: neither resolved by a
+    proposal nor listed as unaddressed. The model can miss one, so the app checks."""
+    if not {"fix_proposals", "unaddressed_findings"} <= outputs.keys():
+        return ""
+    proposals, unaddressed = outputs["fix_proposals"], outputs["unaddressed_findings"]
+    named = set()
+    for p in proposals if isinstance(proposals, list) else []:
+        resolves = p.get("resolves") if isinstance(p, dict) else None
+        named |= {str(x) for x in (resolves if isinstance(resolves, list) else [resolves])}
+    for x in unaddressed if isinstance(unaddressed, list) else []:
+        named.add(str(x.get("id")) if isinstance(x, dict) else str(x))
+    # The model names a finding by its ID or the way the tools do ("travel_distance at R2").
+    left_out = [v for v in violations
+                if not {str(v.get("id")), f"{v.get('rule')} at {v.get('location')}"} & named]
+    if not left_out:
+        return ""
+    lines = [f"- **{v.get('id')}** {v.get('description') or v.get('rule')}" for v in left_out]
+    return "\n\n---\n\n**Not covered in this report** (added by AgentArchitect, not by the AI):\n\n" + "\n".join(lines)
+
+
 def _finite(value: Any) -> Any:
     """Replace inf/nan (e.g. an unreachable room's travel distance) with None for valid JSON."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -607,6 +628,9 @@ def run_agent(agent_id: str, req: RunRequest, request: Request):
             elif not result.success and model_issue:
                 error = f"{model_issue['title']}. {model_issue['detail']}"
                 response = ""  # a failed run's "explanation" is the raw model error; it is never sent
+            if result.success:
+                note = left_out_note(violations, result.outputs)
+                response += "" if note in response else note
 
             payload: Dict[str, Any] = {
                 "type": "result",

@@ -1,4 +1,4 @@
-"""Exit load, blocked route check and room schedule, on small plans whose answers are worked out by hand."""
+"""Exit load, blocked route check, room schedule and new exit check, on small plans whose answers are worked out by hand."""
 import json
 import os
 import sys
@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.tool_report import build_tool_report
 from tools.exit_load import compute_exit_load
+from tools.exit_options import find_exit_options
 from tools.registry import ToolRegistry
 from tools.room_schedule import build_room_schedule, polygon_area
 from tools.route_redundancy import check_route_redundancy
@@ -98,7 +99,7 @@ def test_room_schedule_measures_outlines_and_flags_mismatches():
 
 def test_new_tools_are_registered_and_listed():
     names = ToolRegistry().list_tool_names()
-    for key in ("exit_load", "route_redundancy", "room_schedule"):
+    for key in ("exit_load", "route_redundancy", "room_schedule", "exit_options"):
         assert key in names
 
 
@@ -121,7 +122,7 @@ def test_example_plans_run_through_every_new_tool():
     for name in os.listdir(folder):
         with open(os.path.join(folder, name), encoding="utf-8") as f:
             plan = json.load(f)
-        for fn in (compute_exit_load, check_route_redundancy, build_room_schedule):
+        for fn in (compute_exit_load, check_route_redundancy, build_room_schedule, find_exit_options):
             json.dumps(fn(plan))  # always valid JSON
 
 
@@ -142,3 +143,42 @@ def test_exit_with_no_width_gets_no_capacity_claim():
     assert (e1["load"], e2["load"]) == (160.0, 160.0)
     assert (e2["width_m"], e2["capacity"], e2["utilisation_percent"]) == (None, None, None)
     assert [v["location"] for v in out["violations"]] == ["E1"]
+
+
+def _example(name):
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "floor_plans")
+    with open(os.path.join(folder, f"{name}.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _walls(out):
+    return {f"{o['space']} {o['side']}" for o in out["options"]} | set(out["outside_walls_where_an_exit_resolves_nothing"])
+
+
+def test_new_exit_check_only_uses_walls_that_face_outside():
+    walls = _walls(find_exit_options(_plan()))
+    # R1's bottom is the corridor and its right side is R2; R3 (shorter row) is open on three sides.
+    assert {"R1 top", "R1 left", "R3 right", "C1 bottom"} <= walls
+    assert not {"R1 bottom", "R1 right", "R2 left", "R2 right", "R3 left", "C1 top"} & walls
+    # Ward A in the hospital: a corridor runs along its right side.
+    assert {w for w in _walls(find_exit_options(_example("example_hospital"))) if w.startswith("R2 ")} == {"R2 top"}
+
+
+def test_new_exit_check_does_not_use_the_end_of_a_gap_between_rooms():
+    # In the office, the main corridor looks out between Reception and the Break Room (2 m apart).
+    assert "C1 left" not in _walls(find_exit_options(_example("example_office")))
+
+
+def test_new_exit_check_measures_what_an_exit_removes_and_leaves_the_plan_alone():
+    plan = _example("example_office")
+    before = json.dumps(plan)
+    options = {(o["space"], o["side"]): o for o in find_exit_options(plan)["options"]}
+    assert json.dumps(plan) == before
+    c2 = options["C2", "top"]
+    assert c2["exit_at"] == [31.0, 0.0]
+    # From R4's far corner (38, 6) to its door (32, 3), then to the exit: 6.71 + 3.16.
+    assert c2["new_travel_m"]["R4"] == 9.87 and "travel_distance at R4" in c2["would_resolve"]
+    # It does nothing for the rooms on the other corridor.
+    assert not {"R2", "R3", "R6"} & c2["new_travel_m"].keys()
+    # An exit in Open Office A would be overloaded itself.
+    assert options["R2", "top"]["would_add"] == ["exit_load at NEW"]

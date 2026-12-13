@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 import api.app as api_app
 from engine.cache import ResponseCache
 from engine.runner import AgentRunner
+from tools.exit_options import find_exit_options
 
 PLANS = ["example_office", "example_hospital", "example_school", "example_borderline", "example_compliant"]
 BUILDS_ON_FINDINGS = ["evacuation_diagnoser", "exit_placement_advisor"]
@@ -77,6 +78,40 @@ def test_the_validator_answer_was_recorded_for_the_current_findings(run, plan):
     with open(path, encoding="utf-8") as f:
         recorded = json.load(f)["tool_results"]["findings"]
     assert _problems(recorded) == _problems(run("egress_validator", plan_id=plan)["violations"])
+
+
+@pytest.mark.parametrize("plan", PLANS)
+def test_the_advisor_only_claims_what_was_measured(run, plan):
+    findings = run("egress_validator", plan_id=plan)["violations"]
+    result = run("exit_placement_advisor", plan_id=plan, violations=_as_browser(findings))
+    where = {v["id"]: f"{v['rule']} at {v['location']}" for v in findings}
+    ids = {name: i for i, name in where.items()} | {i: i for i in where}  # the model uses either name
+    options = {
+        (o["space"], o["side"]): o["would_resolve"]
+        for o in find_exit_options(api_app._read_plan(plan))["options"]
+    }
+    proposals, left = result["outputs"]["fix_proposals"], result["outputs"]["unaddressed_findings"]
+    resolved = {ids[i] for p in proposals for i in p["resolves"]}
+    unaddressed = {ids[x["id"]] for x in left}
+    # Every finding is resolved by a proposal, openly left over, or named in the app's own note.
+    _, _, note = result["response"].partition("**Not covered in this report**")
+    noted = {i for i in where if f"- **{i}** " in note}
+    assert resolved | unaddressed | noted == set(where)
+    assert not resolved & unaddressed and not noted & (resolved | unaddressed)
+    for p in proposals:
+        if p.get("side"):  # a new exit: on a wall that faces outside, resolving only what was measured
+            assert {where[ids[i]] for i in p["resolves"]} <= set(options[p["space"], p["side"]]), p["id"]
+
+
+def test_the_app_names_the_findings_a_report_forgot():
+    found = [{"id": "V1", "rule": "door_width", "location": "D1", "description": "Too narrow."},
+             {"id": "V2", "rule": "exit_count", "location": "building"},
+             {"id": "V3", "rule": "travel_distance", "location": "R1"}]
+    outputs = {"fix_proposals": [{"resolves": ["travel_distance at R1"]}], "unaddressed_findings": [{"id": "V2"}]}
+    note = api_app.left_out_note(found, outputs)
+    assert "- **V1** Too narrow." in note and "V2" not in note and "V3" not in note
+    assert api_app.left_out_note(found[1:], outputs) == ""
+    assert api_app.left_out_note(found, {"violations": []}) == ""  # not a report with proposals
 
 
 def test_the_model_is_told_the_totals_the_page_shows():

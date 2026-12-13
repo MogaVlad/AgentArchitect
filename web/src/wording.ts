@@ -11,6 +11,7 @@ const TOOL_NAMES: Record<string, string> = {
   exit_load: 'the exit load check',
   route_redundancy: 'the blocked route check',
   room_schedule: 'the room schedule',
+  exit_options: 'the new exit check',
 }
 
 const RULE_NAMES: Record<string, string> = {

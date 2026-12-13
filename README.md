@@ -39,7 +39,7 @@ It supports an engineer's review and doesn't replace it: the agents recommend, t
 | 1 | **Floor Plan Parser** | Turns a drawing into a structured plan the other agents can read | DXF parser, vision parser |
 | 2 | **Egress Validator** | Checks the plan against P118 and lists every problem | P118 validator, evacuation pathfinding, structural checker, exit load, blocked route check, room schedule |
 | 3 | **Evacuation Diagnoser** | Explains the problems in plain language, ranked by the risk to people | Compliance metrics |
-| 4 | **Exit Placement Advisor** | Proposes fixes, ranked by impact against effort | P118 validator, evacuation pathfinding, exit load |
+| 4 | **Exit Placement Advisor** | Proposes fixes, ranked by impact against effort | P118 validator, evacuation pathfinding, exit load, new exit check |
 
 ## The tools
 
@@ -53,6 +53,7 @@ The tools are ordinary code, so the same plan always gives the same measurements
 | **Exit load** | Works out which exit each room's occupants will use, and whether that exit is wide enough for them |
 | **Blocked route check** | Blocks each corridor, exit and shared door in turn and lists the rooms that would be trapped |
 | **Room schedule** | Measures every space and compares it with its declared area |
+| **New exit check** | Tries one more exit on every wall that faces outside and measures which findings it would remove |
 | **Compliance metrics** | Counts the findings by severity and calculates the score and the pass or fail result |
 | **DXF parser** | Reads rooms, corridors, doors and walls from CAD files |
 | **Vision parser** | Reads PDFs and images with Gemini Vision |
@@ -137,7 +138,7 @@ AgentArchitect began at the **PoliHack v19** hackathon in April 2026, where the 
 
 | | At the hackathon | Since then |
 |---|---|---|
-| **Vlad-Mihai Moga**<br>[@MogaVlad](https://github.com/MogaVlad) | Team lead. Came up with the idea, and gave the pitch and live demo. Built the shared data models and example plans, and the first working agent builder, agent runner and prompt-or-agent comparison. | Redesigned the app and rebuilt its interface in React with a FastAPI server. Added the exit load, blocked route and room schedule tools, the backup AI models, the new desktop app and the online demo. |
+| **Vlad-Mihai Moga**<br>[@MogaVlad](https://github.com/MogaVlad) | Team lead. Came up with the idea, and gave the pitch and live demo. Built the shared data models and example plans, and the first working agent builder, agent runner and prompt-or-agent comparison. | Redesigned the app and rebuilt its interface in React with a FastAPI server. Added the exit load, blocked route, room schedule and new exit tools, the backup AI models, the new desktop app and the online demo. |
 | **Naomi-Aida Mudure**<br>[@mnaomii](https://github.com/mnaomii) | Built the agent engine: prompts, follow-up conversations, the Gemini connection and saved answers. Added DXF support. | Made the measurements more accurate, removed duplicate findings, made runs stop properly, secured the local server and set up automatic test runs. |
 | **George-Sebastian Matenciuc**<br>[@MatenciucSebastian](https://github.com/MatenciucSebastian) | Built the measuring tools: the P118 validator, pathfinding, structural checker and metrics. Wrote the agent definitions and moved the app to PyQt6. | |
 | **Ana-Maria Micle**<br>[@ana-m-13](https://github.com/ana-m-13) | Designed and built the look of the original desktop app: its screens, light and dark themes, icons and animations. | |
