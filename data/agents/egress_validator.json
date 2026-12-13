@@ -2,7 +2,7 @@
   "id": "egress_validator",
   "name": "Egress Validator",
   "category": "Fire Safety",
-  "goal": "Check a parsed floor plan against Romanian P118 fire safety regulations and report all violations",
+  "goal": "Check a parsed floor plan against the Romanian fire safety standard P118/1-2025 and report all violations",
   "inputs": [
     {
       "name": "parsed_plan",
@@ -11,12 +11,12 @@
     }
   ],
   "constraints": [
-    "Max travel distance to nearest exit: 30m (normal), 20m (dead-end)",
-    "Min door width: 0.9m (rooms), 1.2m (exits)",
-    "Min corridor width: 1.4m",
-    "Max dead-end corridor length: 12m",
-    "Exit capacity: 80 persons per 1m of exit width",
-    "Min 2 exits per floor for occupancy > 50"
+    "The limits come from P118/1-2025 and depend on the building's use and its fire stability level (I to V). Quote only the limits and article numbers in the tools' findings, never ones from memory",
+    "Route length: the limit is longer when people can leave in two directions than in one (Art. 2.5.14.1 and the table for the building's use)",
+    "Exits, doors and corridors are sized in lanes of people side by side: 0.80 m for 1 lane, 1.10 m for 2, 1.60 m for 3, 2.10 m for 4, 2.50 m for 5 (Art. 2.5.11.1). The lanes needed are the people divided by the people per lane, rounded up (Art. 2.5.12.1)",
+    "Two exits are needed, unless there are at most 10 people, or fewer than 100 and every route is short enough (Art. 2.5.3.1)",
+    "Escape routes need emergency lighting (Art. 2.5.16.1)",
+    "The plan normally states the building's use and fire stability level: then report them as given, never as assumed. Only when a missing_data finding says one wasn't given, name the one the tools assumed and ask the engineer to confirm it"
   ],
   "outputs": [
     {

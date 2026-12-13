@@ -1629,6 +1629,12 @@ details.rules ul {
   color: var(--ink-2);
 }
 
+.building-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
 .parsed .saved {
   display: flex;
   align-items: center;

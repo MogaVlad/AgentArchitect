@@ -10,7 +10,8 @@ The app works without changing any of this. For installing it, see [Setup](../RE
 | AI model | `MODEL` and `VISION_MODEL` in `llm/gemini_client.py` |
 | Backup models | `FALLBACK_MODELS` in `llm/gemini_client.py`, tried in order |
 | Time limit for one AI answer | `MAX_TOTAL_SECONDS` in `llm/gemini_client.py`, including retries and backup models |
-| P118 limits | `config.py`: travel distances, door and corridor widths, exit capacity and more |
+| P118 limits | `tools/p118_rules.py`, each next to its article (see [below](#p118-rules)) |
+| How close to a limit gives a warning | `P118_BORDERLINE_TOLERANCE` in `config.py` |
 | DXF layer names | `tools/dxf_parser.py` (see [below](#dxf-layer-names)) |
 | Online demo mode | `AA_DEMO=1` turns it on, `AA_DEMO=0` turns it off |
 
@@ -33,6 +34,31 @@ venv\Scripts\python scripts\record_saved_answers.py
 ```
 
 It makes about 30 calls to Gemini. To record only some of them, add `--agent` or `--plan` (see the top of the script). Read the new answers in `data/cache` before you publish them, because the model can still get something wrong.
+
+## P118 rules
+
+The limits come from **P118/1-2025**, which replaced P118-99 in May 2025 ([official text](https://legislatie.just.ro/Public/DetaliiDocumentAfis/295705)). They were read from the text, and no fire-safety engineer has reviewed them yet.
+
+| What is checked | Rule | Article |
+|---|---|---|
+| Length of the route to an exit, and of a dead-end corridor | Depends on the building type, the fire stability level, and whether people can leave in one direction or two. For an office of level III: 16 m or 30 m | 2.5.14.1, 2.5.14.3 and the table for the building type |
+| Way out of a corridor | Through another corridor, an exit or an adjoining room | 2.5.1.2, 2.5.1.3 |
+| Number of exits | Two, unless there are at most 10 people, or fewer than 100 and every route is within the one-direction limit. Hospitals and nursery schools always need two | 2.5.3.1 |
+| Width of exits, doors and corridors | Counted in lanes of people: 0.80 m for 1, 1.10 m for 2, 1.60 m for 3, 2.10 m for 4, 2.50 m for 5 | 2.5.11.1, 2.5.15.1.1 |
+| Lanes needed | The number of people divided by 50, 70 or 80 (by building type), rounded up | 2.5.12.1, 3.1.5.6 |
+| Emergency lighting | In every corridor people escape through | 2.5.16.1 |
+
+A JSON plan gives the two facts about the building next to its name. Without them, the app uses the limits for an office of level III and says so in a finding.
+
+```json
+"building_use": "school",
+"fire_stability_level": "II"
+```
+
+- `building_use`: `residential`, `office`, `commercial`, `hospital`, `clinic`, `culture`, `preschool`, `school`, `university`, `hotel`, `worship` or `sport`.
+- `fire_stability_level`: `I` (resists fire best) to `V`. In the standard it is called *nivel de stabilitate la incendiu*.
+
+**Not covered:** tall and underground buildings, crowded rooms (the app points them out), factories and warehouses, the separate rules for existing buildings, stairs, and the 25% longer routes allowed with full fire detection, sprinklers and smoke control.
 
 ## Desktop app
 

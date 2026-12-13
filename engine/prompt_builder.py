@@ -158,7 +158,7 @@ AGENT_SCOPE_MAP = {
     },
     "egress_validator": {
         "in_scope": [
-            "Checking floor plans against P118 fire safety regulations",
+            "Checking floor plans against P118/1-2025, the Romanian fire safety standard",
             "Reporting violations with severity, location, and rule reference",
             "Explaining which rules were checked and borderline cases",
             "Answering questions about specific violations found",

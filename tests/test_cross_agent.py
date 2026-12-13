@@ -189,7 +189,7 @@ def test_user_created_agent_with_tools():
         goal="Verify all corridors meet minimum P118 width requirements",
         inputs=[AgentInput(name="parsed_plan", type="json", description="Floor plan JSON")],
         constraints=[
-            "Check corridor widths against P118 Art. 3.6.12 (min 1.4m)",
+            "Check corridor widths against P118/1-2025 Art. 2.5.15.1.1 (at least 0.80 m)",
             "Flag borderline values within 5% of threshold",
         ],
         outputs=[AgentOutput(name="width_report", type="json", description="Corridor width analysis")],

@@ -193,15 +193,46 @@ def _find_exit_nodes(plan_data: dict) -> Set[str]:
     return exit_nodes
 
 
+def ways_onward(graph: dict, exit_nodes: Set[str], space: str, blocked: Set[str] = frozenset()) -> List[str]:
+    """The neighbours of a space from which an exit can be reached without coming back through it
+    (or through a `blocked` space). Rooms count: P118/1-2025 Art. 2.5.1.3 (3) lets people escape
+    through an adjoining room."""
+    def reaches_exit(start: str) -> bool:
+        seen, todo = {space, start, *blocked}, [start]
+        while todo:
+            u = todo.pop()
+            if u in exit_nodes:
+                return True
+            for v in graph.get(u, {}):
+                if v not in seen:
+                    seen.add(v)
+                    todo.append(v)
+        return False
+
+    return [n for n in graph.get(space, {}) if n not in blocked and reaches_exit(n)]
+
+
+def doorways(plan_data: dict, a: str, b: str) -> List[Optional[Tuple[float, float]]]:
+    """Where you can walk between two spaces: their doors, or the spot where two corridors touch.
+    None stands for a place the plan doesn't give."""
+    found = [_position(d) for d in plan_data.get("doors", []) if sorted(d.get("connects", [])) == sorted([a, b])]
+    if found:
+        return found
+    polygons = {s["id"]: s.get("polygon") for s in plan_data.get("rooms", []) + plan_data.get("corridors", [])}
+    return [_passage_point(polygons.get(a), polygons.get(b))]
+
+
 def one_direction_rooms(plan_data: dict) -> Set[str]:
     """
-    Rooms whose escape runs in only one direction, so P118's stricter 20 m limit applies.
+    Rooms whose escape runs in only one direction, so P118's shorter route limit applies.
 
-    Definition (a simple reading of P118, to confirm against its wording):
+    A simple reading of P118/1-2025 Art. 2.5.14.1, where two directions must be at least
+    90 degrees apart:
     - A room's ways out are each exit inside the room, plus each neighbouring space from
       which an exit can be reached without coming back through the room.
     - Two or more ways out: two directions.
-    - One way out, through space S: project the room's door(s) into S, and S's ways on
+    - One way out, through another room: one direction (Art. 2.5.1.3 (3)).
+    - One way out, through corridor S: project the room's door(s) into S, and S's ways on
       (its exits, and its doorways to spaces that reach an exit without coming back through S),
       onto S's long axis (the longer side of its bounding box). Ways on lie on both sides of
       every such door: two directions. Otherwise: one direction.
@@ -214,38 +245,22 @@ def one_direction_rooms(plan_data: dict) -> Set[str]:
     exit_nodes = _find_exit_nodes(plan_data)
     polygons = {s["id"]: s.get("polygon") or [] for s in plan_data.get("rooms", []) + plan_data.get("corridors", [])}
 
-    def reaches_exit(start: str, blocked: Set[str]) -> bool:
-        seen, todo = blocked | {start}, [start]
-        while todo:
-            u = todo.pop()
-            if u in exit_nodes:
-                return True
-            for v in graph.get(u, {}):
-                if v not in seen:
-                    seen.add(v)
-                    todo.append(v)
-        return False
-
-    def doorways(a: str, b: str) -> List[Optional[Tuple[float, float]]]:
-        found = [_position(d) for d in plan_data.get("doors", []) if sorted(d.get("connects", [])) == sorted([a, b])]
-        return found or [_passage_point(polygons.get(a), polygons.get(b))]
-
+    corridors = {c["id"] for c in plan_data.get("corridors", [])}
     result: Set[str] = set()
     for room in plan_data.get("rooms", []):
         rid = room["id"]
-        ways = [s for s in graph.get(rid, {}) if reaches_exit(s, {rid})]
+        ways = ways_onward(graph, exit_nodes, rid)
         own_exits = sum(1 for ex in plan_data.get("exits", []) if ex.get("room_id") == rid)
         if len(ways) + own_exits >= 2:
             continue
-        if len(ways) != 1:
-            result.add(rid)  # its only way out is its own exit (or it has none at all)
+        if len(ways) != 1 or ways[0] not in corridors:
+            result.add(rid)  # its only way out is its own exit or another room (or it has none at all)
             continue
         s = ways[0]
-        doors_in = doorways(rid, s)
+        doors_in = doorways(plan_data, rid, s)
         ways_on = [_position(ex) for ex in plan_data.get("exits", []) if ex.get("room_id") == s]
-        for t in graph.get(s, {}):
-            if t != rid and reaches_exit(t, {s, rid}):
-                ways_on += doorways(s, t)
+        for t in ways_onward(graph, exit_nodes, s, {rid}):
+            ways_on += doorways(plan_data, s, t)
         poly = polygons.get(s)
         if not poly or None in doors_in + ways_on:
             if len(graph.get(rid, {})) <= 1:
@@ -350,3 +365,37 @@ def find_all_travel_distances(inputs: Dict) -> Dict[str, float]:
         room["id"]: round(_dijkstra(graph, ("start", room["id"]), exits)[0], 2)
         for room in plan_data.get("rooms", [])
     }
+
+
+def room_routes(plan_data: dict) -> Dict[str, List[Tuple[float, float]]]:
+    """
+    For each room, one (inside, onward) pair per door or exit it can leave by: metres from the
+    room's farthest corner to that door, and metres from there to the nearest exit. An exit of
+    the room itself has onward 0. Empty when no exit can be reached.
+    """
+    graph = _route_graph(plan_data)
+    exits = _exit_points(graph)
+    routes: Dict[str, List[Tuple[float, float]]] = {}
+    for room in plan_data.get("rooms", []):
+        pairs = [(inside, _dijkstra(graph, node, exits)[0]) for node, inside in graph.get(("start", room["id"]), {}).items()]
+        routes[room["id"]] = [p for p in pairs if math.isfinite(p[1])]
+    return routes
+
+
+def corridor_people(plan_data: dict) -> Dict[str, float]:
+    """
+    For each corridor, the most people who leave it by the same exit, door or passage when
+    everyone walks to their nearest exit.
+    """
+    graph = _route_graph(plan_data)
+    exits = _exit_points(graph)
+    corridor_ids = {c["id"] for c in plan_data.get("corridors", [])}
+    leaving: Dict[str, Dict[tuple, float]] = {cid: {} for cid in corridor_ids}
+    for room in plan_data.get("rooms", []):
+        people = room.get("occupancy", 0) or 0
+        _, path = _dijkstra(graph, ("start", room["id"]), exits)
+        last = {node[-1]: node for node in path}  # the point where the route leaves each space
+        for space, node in last.items():
+            if space in corridor_ids and people > 0:
+                leaving[space][node] = leaving[space].get(node, 0) + people
+    return {cid: max(points.values(), default=0) for cid, points in leaving.items()}

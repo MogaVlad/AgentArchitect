@@ -2,6 +2,8 @@
   "id": "compliant_office_floor1",
   "name": "Compliant Office — Ground Floor",
   "floor": 0,
+  "building_use": "office",
+  "fire_stability_level": "II",
   "rooms": [
     {
       "id": "R1",

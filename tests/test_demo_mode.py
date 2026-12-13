@@ -101,8 +101,9 @@ def test_plain_prompting_matches_a_pasted_example_plan_by_content(demo):
     assert plan["name"] in other["model_issue"]["detail"]
 
 
-def test_a_json_drawing_that_is_a_floor_plan_is_shown_when_the_answer_has_none(demo):
-    # No saved parser answer for this one; the example JSON file itself is the plan.
+def test_a_json_drawing_that_is_a_floor_plan_is_shown_when_the_answer_has_none(demo, monkeypatch):
+    # Without a saved parser answer, the example JSON file itself is the plan.
+    monkeypatch.setattr("engine.cache.ResponseCache.get_cached_result", lambda *a, **k: None)
     _, result = _run(demo, "floor_plan_parser", source_id="example_compliant.json")
     assert result["parsed_by"] == "json" and result["parse_error"] is None
     with open(os.path.join(api_app.PLANS_DIR, "example_compliant.json"), encoding="utf-8") as f:

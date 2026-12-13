@@ -2,7 +2,7 @@ import { Check, CircleCheck, Info, Loader, Play, RotateCcw, Send, X, Square } fr
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SEVERITY_ORDER, locationSpaces, severityOf } from '../plan'
 import type { Agent, FloorPlan, ModelIssue, RunState, Violation } from '../types'
-import { ruleName, severityLabel, toolList, traceStep, withUnit } from '../wording'
+import { BUILDING_USES, STABILITY_LEVELS, ruleName, severityLabel, toolList, traceStep, withUnit } from '../wording'
 import AgentDefinitionDialog from './AgentDefinition'
 import Markdown from './Markdown'
 import { SeverityIcon } from './SeverityShape'
@@ -21,12 +21,15 @@ export interface Chain {
   available: number | null // findings available from the source run, null when it hasn't run
 }
 
+/** What P118's limits depend on and a drawing doesn't show. */
+type BuildingFacts = Pick<FloorPlan, 'building_use' | 'fire_stability_level'>
+
 /** For the Floor Plan Parser, which runs on a drawing instead of a floor plan. */
 export interface SourceTarget {
   picker: ReactNode
   name: string | null
   /** Saves the parsed plan as a floor plan; resolves with its name. Absent in the online demo. */
-  onSave?: () => Promise<string>
+  onSave?: (facts: BuildingFacts) => Promise<string>
 }
 
 interface Props {
@@ -203,6 +206,7 @@ export default function RunPanel(props: Props) {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ name: string } | { error: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [facts, setFacts] = useState<BuildingFacts>({})
   const [draft, setDraft] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -418,22 +422,53 @@ export default function RunPanel(props: Props) {
                     <CircleCheck size={16} /> Saved as <b>{saved.name}</b>. It is selected in the Floor plan menu.
                   </p>
                 ) : (
-                  <button
-                    className="button"
-                    disabled={saving}
-                    onClick={async () => {
-                      setSaving(true)
-                      try {
-                        setSaved({ name: await source.onSave!() })
-                      } catch (e) {
-                        setSaved({ error: (e as Error).message })
-                      } finally {
-                        setSaving(false)
-                      }
-                    }}
-                  >
-                    Save as floor plan
-                  </button>
+                  <>
+                    <p>P118's limits depend on the building, and a drawing doesn't say what it is.</p>
+                    <div className="building-facts">
+                      <label className="field">
+                        <span>Building type</span>
+                        <select
+                          value={facts.building_use ?? result.parsed_plan.building_use ?? ''}
+                          onChange={(e) => setFacts({ ...facts, building_use: e.target.value })}
+                        >
+                          <option value="">Not known</option>
+                          {Object.entries(BUILDING_USES).map(([id, label]) => (
+                            <option key={id} value={id}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>Fire stability level</span>
+                        <select
+                          value={facts.fire_stability_level ?? result.parsed_plan.fire_stability_level ?? ''}
+                          onChange={(e) => setFacts({ ...facts, fire_stability_level: e.target.value })}
+                        >
+                          <option value="">Not known</option>
+                          {STABILITY_LEVELS.map((level) => (
+                            <option key={level}>{level}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={async () => {
+                        setSaving(true)
+                        try {
+                          setSaved({ name: await source.onSave!(facts) })
+                        } catch (e) {
+                          setSaved({ error: (e as Error).message })
+                        } finally {
+                          setSaving(false)
+                        }
+                      }}
+                    >
+                      Save as floor plan
+                    </button>
+                  </>
                 )}
                 {saved && 'error' in saved && (
                   <p className="error-text" role="alert">

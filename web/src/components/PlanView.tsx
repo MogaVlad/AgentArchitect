@@ -16,7 +16,7 @@ import {
   worstSeverity,
 } from '../plan'
 import type { CheckedBy, FloorPlan, Violation } from '../types'
-import { formatNumber, ruleName, withUnit } from '../wording'
+import { BUILDING_USES, formatNumber, ruleName, withUnit } from '../wording'
 import { shapePath } from '../severity'
 import { SeverityIcon } from './SeverityShape'
 import { readSetting, saveSetting } from '../storage'
@@ -694,6 +694,11 @@ export default function PlanView({
             {plan.rooms.length} rooms, {plan.rooms.reduce((s, x) => s + x.occupancy, 0)} people, {plan.exits.length}{' '}
             {plan.exits.length === 1 ? 'exit' : 'exits'}
           </span>
+          {plan.building_use && plan.fire_stability_level && (
+            <span className="tb-sub">
+              {BUILDING_USES[plan.building_use] ?? plan.building_use}, fire stability level {plan.fire_stability_level}
+            </span>
+          )}
         </div>
         <div className="tb-cell">
           <span className="tb-label">Floor</span>

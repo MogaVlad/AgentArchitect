@@ -538,6 +538,18 @@ def _find_plan_dict(payload: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _building_facts(source_name: str) -> Dict[str, Any]:
+    """What a JSON drawing says about the building. P118's limits depend on it, so it is copied
+    from the file and never left to the model."""
+    path = sources.path(source_name) if source_name.lower().endswith(".json") else None
+    try:
+        with open(path or "", "r", encoding="utf-8") as f:
+            given = _find_plan_dict(json.load(f)) or {}
+    except (OSError, ValueError):
+        return {}
+    return {k: given[k] for k in ("building_use", "fire_stability_level") if given.get(k)}
+
+
 def extract_parsed_plan(
     tool_results: Dict[str, Any], outputs: Dict[str, Any], source_name: str,
 ) -> Dict[str, Any]:
@@ -559,6 +571,7 @@ def extract_parsed_plan(
     if not plan:
         return {"parsed_plan": None, "parsed_by": None, "parse_error": "The parser produced no floor plan."}
     plan = dict(plan)
+    plan.update(_building_facts(source_name))
     if not str(plan.get("name") or "").strip() or plan.get("name") == "DXF Plan":
         plan["name"] = os.path.splitext(source_name)[0]
     try:

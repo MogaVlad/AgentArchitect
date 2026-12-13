@@ -129,9 +129,10 @@ class Corridor:
     connects: List[str] = field(default_factory=list)
     polygon: List[Tuple[float, float]] = field(default_factory=list)
     floor: int = 0
+    emergency_lighting: Optional[bool] = None  # None: the plan doesn't say
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "id": self.id,
             "name": self.name,
             "width": self.width,
@@ -140,6 +141,9 @@ class Corridor:
             "polygon": [list(p) for p in self.polygon],
             "floor": self.floor,
         }
+        if self.emergency_lighting is not None:
+            d["emergency_lighting"] = self.emergency_lighting
+        return d
 
     @classmethod
     def from_dict(cls, data: dict) -> "Corridor":
@@ -151,6 +155,7 @@ class Corridor:
             connects=data.get("connects", []),
             polygon=[tuple(p) for p in data.get("polygon", [])],
             floor=data.get("floor", 0),
+            emergency_lighting=data.get("emergency_lighting"),
         )
 
 
@@ -164,12 +169,16 @@ class FloorPlan:
     doors: List[Door] = field(default_factory=list)
     exits: List[Exit] = field(default_factory=list)
     walls: List[Wall] = field(default_factory=list)
+    building_use: str = ""          # a key of tools/p118_rules.USES; "" when the plan doesn't say
+    fire_stability_level: str = ""  # "I" to "V"
 
     def to_dict(self) -> dict:
+        facts = {"building_use": self.building_use, "fire_stability_level": self.fire_stability_level}
         return {
             "id": self.id,
             "name": self.name,
             "floor": self.floor,
+            **{k: v for k, v in facts.items() if v},
             "rooms": [r.to_dict() for r in self.rooms],
             "corridors": [c.to_dict() for c in self.corridors],
             "doors": [d.to_dict() for d in self.doors],
@@ -188,6 +197,8 @@ class FloorPlan:
             doors=[Door.from_dict(d) for d in data.get("doors", [])],
             exits=[Exit.from_dict(e) for e in data.get("exits", [])],
             walls=[Wall.from_dict(w) for w in data.get("walls", [])],
+            building_use=data.get("building_use") or "",
+            fire_stability_level=data.get("fire_stability_level") or "",
         )
 
     @classmethod

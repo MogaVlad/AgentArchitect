@@ -10,7 +10,11 @@ _UNITS = {
     "door_width": "m",
     "corridor_width": "m",
     "borderline_corridor_width": "m",
+    "borderline_travel_distance": "m",
+    "borderline_dead_end_corridor": "m",
     "exit_capacity": "people",
+    "room_exit_capacity": "people",
+    "crowded_room": "people",
     "exit_load": "people",
     "exit_count": "exits",
 }

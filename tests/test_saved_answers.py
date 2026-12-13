@@ -21,7 +21,7 @@ from engine.runner import AgentRunner
 from tools.exit_options import find_exit_options
 
 PLANS = ["example_office", "example_hospital", "example_school", "example_borderline", "example_compliant"]
-EXIT_RULES = {"travel_distance", "dead_end_corridor", "exit_count", "room_exit_count", "exit_capacity", "exit_load", "blocked_room"}
+EXIT_RULES = {"travel_distance", "dead_end_corridor", "exit_count", "room_exit_capacity", "exit_capacity", "exit_load", "blocked_room", "blocked_corridor"}
 BUILDS_ON_FINDINGS = ["evacuation_diagnoser", "exit_placement_advisor"]
 
 
@@ -82,13 +82,13 @@ def test_the_validator_answer_was_recorded_for_the_current_findings(run, plan):
     assert _problems(recorded) == _problems(run("egress_validator", plan_id=plan)["violations"])
 
 
-@pytest.mark.parametrize("plan", PLANS[:4])
+@pytest.mark.parametrize("plan", PLANS)
 def test_the_parser_answer_gives_back_the_plan_in_the_drawing(run, monkeypatch, plan):
     monkeypatch.setattr(api_app, "sources", SourceStore(api_app.PLANS_DIR))
     result = run("floor_plan_parser", source_id=f"{plan}.json")
     assert result["answer_source"] == "saved" and result["parsed_by"] == "model"
     expected = api_app._read_plan(plan)
-    for part in ("rooms", "corridors", "doors", "exits"):
+    for part in ("rooms", "corridors", "doors", "exits", "building_use", "fire_stability_level"):
         assert result["parsed_plan"][part] == expected[part], part
 
 
@@ -133,5 +133,5 @@ def test_the_model_is_told_the_totals_the_page_shows():
     agent = api_app._get_agent("egress_validator")
     inputs = api_app._build_inputs(agent, api_app.RunRequest(plan_id="example_borderline"))
     summary = api_app.findings_summary(AgentRunner(object())._run_tools(agent, inputs, lambda _: None), inputs)
-    assert "Status: FAIL" in summary and "critical 2, major 5, minor 2, info 2" in summary
+    assert "Status: FAIL" in summary and "critical 1, major 3, minor 5, info 2" in summary
     assert api_app.findings_summary({"dxf_parser": "{}"}, {"floor_plan": "x.dxf"}) == ""

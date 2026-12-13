@@ -14,9 +14,9 @@
 
 </div>
 
-AgentArchitect helps civil engineers check a building's floor plan against **P118**, the Romanian fire-safety standard. You give it a plan, and its AI agents find the problems, mark them on the drawing, explain why they matter and suggest how to fix them.
+AgentArchitect helps civil engineers check a building's floor plan against **P118/1-2025**, the Romanian fire-safety standard. You give it a plan, and its AI agents find the problems, mark them on the drawing, explain why they matter and suggest how to fix them.
 
-Engineers can already paste a plan into a chatbot, but the chatbot guesses the distances and the rules, and nobody can verify its answer. In AgentArchitect, **tools do the measuring and the AI does the explaining**. Every finding comes with the measured value, the limit and, where there is one, the P118 article. The score and the pass or fail result never come from the AI.
+Engineers can already paste a plan into a chatbot, but the chatbot guesses the distances and the rules, and nobody can verify its answer. In AgentArchitect, **tools do the measuring and the AI does the explaining**. Every finding comes with the measured value, the limit and, where there is one, the P118 article. The limits were taken from the [official text](https://legislatie.just.ro/Public/DetaliiDocumentAfis/295705), but no fire-safety engineer has reviewed them yet. The score and the pass or fail result never come from the AI.
 
 It supports an engineer's review and doesn't replace it: the agents recommend, the engineer decides.
 
@@ -47,9 +47,9 @@ The tools are ordinary code, so the same plan always gives the same measurements
 
 | Tool | What it does |
 |---|---|
-| **P118 validator** | Checks travel distances, door and corridor widths, the number of exits, exit capacity and emergency lighting, and warns about values close to a limit |
+| **P118 validator** | Checks route lengths, the number and capacity of exits, door and corridor widths and emergency lighting, with the limits for that type of building, and warns about values close to a limit |
 | **Evacuation pathfinding** | Finds the shortest way out of every room with Dijkstra's algorithm, measured door to door |
-| **Structural checker** | Finds rooms with no way out, dead-end corridors, overlapping spaces and missing or wrong data |
+| **Structural checker** | Finds rooms with no way out, dead-end corridors that are too long, overlapping spaces and missing or wrong data |
 | **Exit load** | Works out which exit each room's occupants will use, and whether that exit is wide enough for them |
 | **Blocked route check** | Blocks each corridor, exit and shared door in turn and lists the rooms that would be trapped |
 | **Room schedule** | Measures every space and compares it with its declared area |
@@ -124,13 +124,13 @@ On macOS and Linux, use `python3.13` instead of `py -3.13`, `venv/bin/python` in
 
 ## Using the app
 
-1. **Pick a floor plan** in the top bar, or add your own JSON plan there. To use a DXF, PDF or image, add it in the **Floor Plan Parser**, run the agent, then choose **Save as floor plan**.
+1. **Pick a floor plan** in the top bar, or add your own JSON plan there. To use a DXF, PDF or image, add it in the **Floor Plan Parser**, run the agent, choose the building type and its fire stability level, then choose **Save as floor plan**.
 2. **Run the Egress Validator** to check the plan.
 3. **Read the findings** on the drawing and in the list. The **Report** tab has the agent's written answer.
 4. **Run the Evacuation Diagnoser and the Exit Placement Advisor** for the explanation and the fixes. They build on the check you just ran.
 5. **Ask follow-up questions** in the **Follow-up** tab, up to 10 per run.
 
-To change the AI model, the P118 limits or the DXF layer names, or to host your own demo, see [Configuration](docs/configuration.md).
+To see which P118 rules are checked, or to change the AI model, the limits or the DXF layer names, or to host your own demo, see [Configuration](docs/configuration.md).
 
 ## Who built it
 

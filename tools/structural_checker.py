@@ -6,8 +6,10 @@ that would affect evacuation safety.
 """
 
 from typing import Dict, List
+import config
 from models.violations import Violation
-from tools.pathfinding import _build_graph, _find_exit_nodes, _dijkstra, _extract_plan_data
+from tools import p118_rules as p118
+from tools.pathfinding import _build_graph, _find_exit_nodes, _dijkstra, _distance_between, _extract_plan_data, doorways, ways_onward
 
 
 def _numbered(violations: List[dict]) -> List[dict]:
@@ -107,7 +109,7 @@ def detect_blocked_rooms(inputs: Dict) -> List[dict]:
             rname = room.get("name", rid)
             violations.append(_make_violation(
                 rule="blocked_room",
-                article="P118 Art. 3.6.1",
+                article=p118.ART_WAY_OUT,
                 severity="critical",
                 location=rid,
                 description=(
@@ -126,7 +128,7 @@ def detect_blocked_rooms(inputs: Dict) -> List[dict]:
         if dist == float("inf"):
             violations.append(_make_violation(
                 rule="blocked_room",
-                article="P118 Art. 3.6.1",
+                article=p118.ART_WAY_OUT,
                 severity="critical",
                 location=rid,
                 description=(
@@ -138,59 +140,66 @@ def detect_blocked_rooms(inputs: Dict) -> List[dict]:
     return _numbered(violations)
 
 
+def _dead_end_length(plan_data: dict, corridor: dict, way_out: str) -> float:
+    """The walk from the corridor's farthest corner to its only way out. The corridor's whole
+    length when the plan doesn't say where that way out is."""
+    ways, polygon = doorways(plan_data, corridor["id"], way_out), corridor.get("polygon")
+    if not polygon or None in ways:
+        return corridor.get("length", 0.0)
+    return round(max(min(_distance_between(corner, w) for w in ways) for corner in polygon), 2)
+
+
 def detect_dead_ends(inputs: Dict) -> List[dict]:
     """
-    Detect dead-end corridors — corridors with only one connection
-    to another corridor or exit.
+    Detect corridors with no way out, and dead-end corridors that are too long: those with only
+    one way on towards an exit. A way on may be through a room (Art. 2.5.1.3 (3)).
 
-    Dead-end corridors force occupants to backtrack, increasing
-    evacuation time and risk.
+    P118 allows a dead end up to the one-direction route length of the building's table
+    (Art. 2.5.14.1 (2) a), so a shorter one is no finding.
     """
     violations = []
     plan_data = _extract_plan_data(inputs)
+    limits = p118.limits_for(plan_data)
+    limit = limits.one_direction
     graph = _build_graph(plan_data)
 
-    corridor_ids = {c["id"] for c in plan_data.get("corridors", [])}
     exit_nodes = _find_exit_nodes(plan_data)
+    if not exit_nodes:
+        return []  # nobody can leave at all: detect_blocked_rooms says so
 
     for corridor in plan_data.get("corridors", []):
         cid = corridor["id"]
         cname = corridor.get("name", cid)
-        length = corridor.get("length", 0.0)
         if cid in exit_nodes:
             continue  # it holds an exit, so people in it can always leave
 
-        neighbors = graph.get(cid, {})
-        # Count connections to other corridors or exit nodes
-        corridor_or_exit_neighbors = [
-            n for n in neighbors if n in corridor_ids or n in exit_nodes
-        ]
-
-        if len(corridor_or_exit_neighbors) == 0:
+        onward = ways_onward(graph, exit_nodes, cid)
+        if not onward:
             violations.append(_make_violation(
-                rule="dead_end_corridor",
-                article="P118 Art. 3.6.5",
+                rule="blocked_corridor",
+                article=p118.ART_WAY_OUT,
                 severity="major",
                 location=cid,
                 description=(
-                    f"Corridor '{cname}' is isolated — no connections to other "
-                    f"corridors or exits."
+                    f"No door or opening in the plan leads from corridor '{cname}' towards an exit, "
+                    f"so there is no way out of it."
                 ),
-                measured=length,
             ))
-        elif len(corridor_or_exit_neighbors) == 1:
-            severity = "major" if length > 12.0 else "minor"
+            continue
+        length = _dead_end_length(plan_data, corridor, onward[0]) if len(onward) == 1 else 0.0
+        if length > limit * (1 - config.P118_BORDERLINE_TOLERANCE):
+            over = length > limit
             violations.append(_make_violation(
-                rule="dead_end_corridor",
-                article="P118 Art. 3.6.5",
-                severity=severity,
+                rule="dead_end_corridor" if over else "borderline_dead_end_corridor",
+                article=limits.article,
+                severity="major" if over else "info",
                 location=cid,
                 description=(
-                    f"Corridor '{cname}' is a dead-end (length: {length}m, "
-                    f"single connection to '{corridor_or_exit_neighbors[0]}')."
+                    f"{'' if over else 'BORDERLINE: '}Corridor '{cname}' is a dead end. Its only way out is through "
+                    f"'{onward[0]}', {length:.1f} m from its farthest corner. The limit for {limits.label} is {limit:g} m."
                 ),
                 measured=length,
-                threshold=12.0,
+                threshold=limit,
             ))
 
     return _numbered(violations)
@@ -273,16 +282,18 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
     for r in plan_data.get("rooms", []):
         poly = r.get("polygon", [])
         if poly and len(poly) >= 3:
-            all_polys.append((r["id"], r.get("name", r["id"]), "room", poly))
+            all_polys.append((r["id"], r.get("name", r["id"]), "room", poly, r.get("floor", 0)))
     for c in plan_data.get("corridors", []):
         poly = c.get("polygon", [])
         if poly and len(poly) >= 3:
-            all_polys.append((c["id"], c.get("name", c["id"]), "corridor", poly))
+            all_polys.append((c["id"], c.get("name", c["id"]), "corridor", poly, c.get("floor", 0)))
 
     for i in range(len(all_polys)):
         for j in range(i + 1, len(all_polys)):
-            id_a, name_a, type_a, poly_a = all_polys[i]
-            id_b, name_b, type_b, poly_b = all_polys[j]
+            id_a, name_a, type_a, poly_a, floor_a = all_polys[i]
+            id_b, name_b, type_b, poly_b, floor_b = all_polys[j]
+            if floor_a != floor_b:
+                continue  # one above the other
             area = _overlap_area(poly_a, poly_b)
             if area > MIN_OVERLAP_M2:
                 violations.append(_make_violation(
@@ -310,7 +321,7 @@ def detect_anomalies(inputs: Dict) -> List[dict]:
         if rid not in door_connected_nodes:
             violations.append(_make_violation(
                 rule="anomaly_no_doors",
-                article="P118 Art. 3.6.1",
+                article=p118.ART_WAY_OUT,
                 severity="critical",
                 location=rid,
                 description=(

@@ -63,14 +63,15 @@ def test_exit_load_sends_each_room_to_its_nearest_exit():
     assert rooms == {"EE": [("MID", 5.0, 34.49), ("FAR", 10.0, 6.71)], "EW": [("MID", 5.0, 34.49)]}
 
 
-def test_twenty_metre_limit_only_when_escape_runs_one_way():
-    # Exits at both ends: two directions from both rooms, so MID's 34.49 m breaks only the 30 m limit.
+def test_shorter_limit_only_when_escape_runs_one_way():
+    # Exits at both ends: two directions from both rooms, so the 30 m limit of an office of level III applies
+    # (no building type is given). MID is 34.49 m away, and 30.02 m even from its door.
     plan = _corridor_plan([WEST, EAST])
     assert one_direction_rooms(plan) == set()
     findings = {v["location"]: v["threshold_value"] for v in validate_p118(plan) if v["rule"] == "travel_distance"}
     assert findings == {"MID": 30.0}
 
-    # Only the west exit: every way out lies on one side of each door, so the 20 m limit applies.
+    # Only the west exit: every way out lies on one side of each door, so the 16 m limit applies.
     plan = _corridor_plan([WEST])
     assert one_direction_rooms(plan) == {"MID", "FAR"}
 

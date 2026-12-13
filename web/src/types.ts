@@ -38,6 +38,9 @@ export interface FloorPlan {
   name: string
   /** 0 = ground floor, negative = basement levels. */
   floor?: number
+  /** What P118's limits depend on; see BUILDING_USES and STABILITY_LEVELS in wording.ts. */
+  building_use?: string
+  fire_stability_level?: string
   rooms: Room[]
   corridors: Corridor[]
   doors: Door[]

@@ -11,7 +11,7 @@ import PlanPicker from './components/PlanPicker'
 import SourcePicker from './components/SourcePicker'
 import PlanView from './components/PlanView'
 import RunPanel, { type Chain } from './components/RunPanel'
-import type { Agent, AppInfo, ChatMessage, CheckedBy, PlanDetail, PlanSummary, RunState, Source } from './types'
+import type { Agent, AppInfo, ChatMessage, CheckedBy, FloorPlan, PlanDetail, PlanSummary, RunState, Source } from './types'
 import { readSetting, saveSetting } from './storage'
 
 const SOURCE_AGENT = 'egress_validator' // its findings feed the agents that take a violations input
@@ -273,9 +273,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parsedPlan])
 
-  const saveParsedPlan = async (): Promise<string> => {
+  const saveParsedPlan = async (facts: Pick<FloorPlan, 'building_use' | 'fire_stability_level'>): Promise<string> => {
     if (!parsedPlan) throw new Error('There is no parsed plan to save.')
-    const added = await api.addPlan(`${parsedPlan.name}.json`, JSON.stringify(parsedPlan))
+    const added = await api.addPlan(`${parsedPlan.name}.json`, JSON.stringify({ ...parsedPlan, ...facts }))
     await refreshPlans(added.id)
     return added.name
   }

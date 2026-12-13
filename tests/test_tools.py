@@ -118,11 +118,12 @@ def test_pathfinding_school():
 def test_p118_office_violations():
     """
     Office plan has known violations:
-    - Corridor C2 width 1.2m < 1.4m
-    - Door D4 width 0.8m < 0.9m
-    - Door D7 width 0.7m < 0.9m
-    - Only 1 exit with occupancy 107 > 50
-    - Total exit capacity (96) < total occupancy (107)
+    - One exit, so people can leave in one direction only: 16 m at most for an office of
+      level III. Every office is farther, even from its door
+    - Only 1 exit for 107 people (allowed below 100)
+    - Corridor C2 has no emergency lighting
+    Not violations: door D4 is exactly one lane (0.80 m), nobody uses the closet behind
+    D7 (0.7 m), and the 1.2 m exit fits two lanes, which take 140 people.
     """
     plan = _load_plan("example_office.json")
     violations = validate_p118(plan)
@@ -132,20 +133,10 @@ def test_p118_office_violations():
     # Collect violation rules
     rules = [v["rule"] for v in violations]
 
-    assert "corridor_width" in rules, "Should detect narrow corridor C2"
-    assert "door_width" in rules, "Should detect narrow doors D4/D7"
-    assert "exit_count" in rules, "Should detect insufficient exits"
-    assert "exit_capacity" in rules, "Should detect exit over-capacity"
-
-    # Verify specific violations
-    corridor_violations = [v for v in violations if v["rule"] == "corridor_width"]
-    assert any("C2" in v["location"] or "East" in v["description"] for v in corridor_violations), \
-        "Should flag C2 (East Corridor)"
-
-    door_violations = [v for v in violations if v["rule"] == "door_width"]
-    narrow_door_ids = [v["location"] for v in door_violations]
-    assert any("D4" in loc for loc in narrow_door_ids), "Should flag D4 (0.8m)"
-    assert any("D7" in loc for loc in narrow_door_ids), "Should flag D7 (0.7m)"
+    assert sorted(set(rules)) == ["emergency_lighting", "exit_count", "travel_distance"]
+    too_far = [v for v in violations if v["rule"] == "travel_distance"]
+    assert [v["location"] for v in too_far] == ["R2", "R3", "R4", "R5", "R6"]
+    assert all(v["severity"] == "critical" and v["threshold_value"] == 16.0 for v in too_far)
 
     print(f"PASS: test_p118_office_violations — {len(violations)} violations found:")
     for v in violations:
@@ -205,8 +196,10 @@ def test_structural_dead_ends():
     plan = _load_plan("example_office.json")
     violations = detect_dead_ends(plan)
 
-    # Only the 24 m East Corridor (C2) is a dead end: it joins the rest of the building through C1 alone.
-    assert [(v["location"], v["severity"]) for v in violations] == [("C2", "major")]
+    # C1's only way out is door D1 (10, 4) into Reception: its corner (12, 22) is sqrt(2² + 18²) = 18.11 m away.
+    # C2's only way out is C1, at a place the plan doesn't give, so its whole 24 m count. The limit is 16 m.
+    assert [(v["location"], v["severity"], v["measured_value"]) for v in violations] == [
+        ("C1", "major", 18.11), ("C2", "major", 24.0)]
 
     print(f"PASS: test_structural_dead_ends — {len(violations)} dead-end issues found:")
     for v in violations:
@@ -313,7 +306,7 @@ def _box(x0, y0, x1, y1):
 def test_travel_distance_follows_the_corridor_to_the_exit():
     # A 60 m corridor whose only exit is at its west end. Walking out of the far room is about 58 m.
     plan = {
-        "rooms": [{"id": "FAR", "name": "Far office", "polygon": _box(56, 2, 60, 6), "occupancy": 5}],
+        "rooms": [{"id": "FAR", "name": "Far office", "polygon": _box(56, 2, 60, 6), "occupancy": 15}],
         "corridors": [{"id": "C1", "name": "Corridor", "polygon": _box(0, 0, 60, 2), "length": 60, "width": 2}],
         "doors": [{"id": "D1", "connects": ["FAR", "C1"], "width": 1.0, "position": [58, 2]}],
         "exits": [{"id": "E1", "room_id": "C1", "width": 1.2, "position": [0, 1]}],
@@ -348,16 +341,6 @@ def test_finding_ids_are_the_same_on_every_run():
     plan = _load_plan("example_office.json")
     check = ToolRegistry().get_tool("structural_checker")
     assert [v["id"] for v in check(plan)] == [v["id"] for v in check(plan)]
-
-
-def test_room_exit_count_includes_the_rooms_own_exits():
-    """The school gym (60 people) has a door to the corridor and an exit of its own: two ways out."""
-    with open("data/floor_plans/example_school.json", encoding="utf-8") as f:
-        plan = json.load(f)
-    assert not [v for v in validate_p118(plan) if v["rule"] == "room_exit_count" and v["severity"] == "critical"]
-    plan["exits"] = [e for e in plan["exits"] if e["room_id"] != "R6"]
-    found = [v for v in validate_p118(plan) if v["rule"] == "room_exit_count" and v["severity"] == "critical"]
-    assert [(v["location"], v["measured_value"]) for v in found] == [("R6", 1.0)]
 
 
 if __name__ == "__main__":

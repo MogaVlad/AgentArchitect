@@ -123,7 +123,7 @@ class ToolRegistry:
         self.register_tool(
             "p118_validator",
             "P118 Validator",
-            "Validates floor plans against Romanian P118 fire safety regulations",
+            "Validates floor plans against the Romanian fire safety standard P118/1-2025",
             "FloorPlan",
             "List[Violation]",
             validate_p118,
@@ -163,8 +163,8 @@ class ToolRegistry:
         self.register_tool(
             "exit_load",
             "Exit Load",
-            "Sends each room's occupants to their nearest exit and checks every exit's load against its "
-            "width (80 people per metre, P118 Art. 3.6.9)",
+            "Sends each room's occupants to their nearest exit and checks every exit's load against the lanes "
+            "of people its width fits (P118/1-2025 Art. 2.5.12.1)",
             "FloorPlan",
             "Load per exit, List[Violation]",
             compute_exit_load,

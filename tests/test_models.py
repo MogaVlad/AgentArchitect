@@ -75,7 +75,7 @@ def test_violation_roundtrip():
     v = Violation(
         id="V1",
         rule="travel_distance",
-        article="P118 Art. 3.2",
+        article="P118/1-2025 Art. 3.2.2.9",
         severity="critical",
         location="R3",
         description="Travel distance exceeds 30m",

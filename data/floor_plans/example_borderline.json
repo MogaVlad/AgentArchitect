@@ -2,6 +2,8 @@
   "id": "borderline_floor1",
   "name": "Borderline Case — Near P118 Thresholds",
   "floor": 0,
+  "building_use": "office",
+  "fire_stability_level": "II",
   "rooms": [
     {
       "id": "R1",
@@ -53,7 +55,7 @@
     {
       "id": "C1",
       "name": "Main Corridor",
-      "width": 1.42,
+      "width": 0.86,
       "length": 11.8,
       "connects": ["R1", "R2", "R3", "R5"],
       "polygon": [[12, 0], [14, 0], [14, 18], [12, 18]],
@@ -62,7 +64,7 @@
     {
       "id": "C2",
       "name": "Side Passage",
-      "width": 1.39,
+      "width": 0.79,
       "length": 8.0,
       "connects": ["R3", "R5"],
       "polygon": [[20, 10], [22, 10], [22, 18], [20, 18]],
@@ -70,11 +72,11 @@
     }
   ],
   "doors": [
-    {"id": "D1", "connects": ["R1", "C1"], "width": 0.91, "position": [12, 4], "is_exit": false},
-    {"id": "D2", "connects": ["R2", "C1"], "width": 0.90, "position": [12, 14], "is_exit": false},
-    {"id": "D3", "connects": ["R3", "C1"], "width": 0.89, "position": [14, 4], "is_exit": false},
-    {"id": "D4", "connects": ["R4", "GHOST_CORRIDOR"], "width": 0.85, "position": [26, 14], "is_exit": false},
-    {"id": "D5", "connects": ["R5", "C1"], "width": 0.92, "position": [14, 14], "is_exit": false}
+    {"id": "D1", "connects": ["R1", "C1"], "width": 0.81, "position": [12, 4], "is_exit": false},
+    {"id": "D2", "connects": ["R2", "C1"], "width": 0.80, "position": [12, 14], "is_exit": false},
+    {"id": "D3", "connects": ["R3", "C1"], "width": 0.79, "position": [14, 4], "is_exit": false},
+    {"id": "D4", "connects": ["R4", "GHOST_CORRIDOR"], "width": 0.75, "position": [26, 14], "is_exit": false},
+    {"id": "D5", "connects": ["R5", "C1"], "width": 0.82, "position": [14, 14], "is_exit": false}
   ],
   "exits": [
     {"id": "E1", "room_id": "R1", "position": [0, 4], "width": 1.2, "leads_outside": true},

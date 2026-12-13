@@ -46,15 +46,14 @@ def test_exit_load_shares_people_by_exit_width_and_flags_overload():
     e1, e2 = out["exits"]
     # 120 people reach C1; E1 is twice as wide as E2, so it takes 2/3 of them.
     assert (e1["load"], e2["load"]) == (80.0, 40.0)
-    assert (e1["capacity"], e2["capacity"]) == (80.0, 40.0)
-    assert out["violations"] == []
+    # 1.0 m fits one lane, which takes 70 people in an office. 0.5 m is too narrow for one.
+    assert (e1["capacity"], e2["capacity"]) == (70, 0)
+    assert [(v["location"], v["rule"], v["threshold_value"]) for v in out["violations"]] == [
+        ("E1", "exit_load", 70), ("E2", "exit_load", 0)]
 
     plan = _plan()
-    plan["rooms"][0]["occupancy"] = 91  # 121 people: E1 gets 80.7 > 80
-    out = compute_exit_load(plan)
-    assert [v["location"] for v in out["violations"]] == ["E1", "E2"]
-    assert out["violations"][0]["rule"] == "exit_load"
-    assert out["violations"][0]["threshold_value"] == 80.0
+    plan["exits"][0]["width"], plan["exits"][1]["width"] = 1.6, 0.8  # three lanes and one
+    assert compute_exit_load(plan)["violations"] == []
 
 
 def test_exit_load_lists_rooms_with_no_way_out():
@@ -112,7 +111,7 @@ def test_tools_report_includes_the_new_tools():
     }
     text = build_tool_report("Test agent", [], None, None, plan, None, json.loads(json.dumps(extra)))
     assert "### Load on each exit" in text
-    assert "| E1 (Hall (C1)) | 1 m | 80 | 80 | 100 % |" in text
+    assert "| E1 (Hall (C1)) | 1 m | 80 | 70 | 114.3 % |" in text
     assert "Blocking corridor **C1** cuts off 120 people" in text
     assert "B (R2): outline 100 m², declared 80 m² (25 %)" in text
 

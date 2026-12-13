@@ -11,25 +11,17 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 _DEMO_SETTING = os.getenv("AA_DEMO", "").strip()
 DEMO_MODE = _DEMO_SETTING == "1" or (_DEMO_SETTING != "0" and os.getenv("VERCEL") == "1")
 
-P118_MAX_TRAVEL_DISTANCE = 30.0
-P118_MAX_DEAD_END_TRAVEL = 20.0
-P118_MAX_DEAD_END_CORRIDOR = 12.0
-P118_MIN_DOOR_WIDTH_ROOM = 0.9
-P118_MIN_DOOR_WIDTH_EXIT = 1.2
-P118_MIN_CORRIDOR_WIDTH = 1.4
-P118_EXIT_CAPACITY_PER_METER = 80
-P118_MIN_EXITS_THRESHOLD_OCCUPANCY = 50
-P118_MIN_EXITS_COUNT = 2
+# The P118 limits are in tools/p118_rules.py, each next to its article.
 
-P118_ROOM_HIGH_OCCUPANCY = 50
-P118_ROOM_MIN_EXITS_HIGH_OCC = 2
-P118_EMERGENCY_LIGHTING_MIN_OCCUPANCY = 30
-P118_EMERGENCY_LIGHTING_CORRIDOR_MIN_LENGTH = 10.0
-
+# Values this close to a limit (10 %) get a warning. The app's own margin, not a P118 rule.
 P118_BORDERLINE_TOLERANCE = 0.10
 
-P118_OCCUPANCY_DENSITY = {
-    "office": 10.0,
+# m² per person, for estimating how many people use a room read from a DXF drawing.
+# Offices: P118/1-2025 table 24 (closed or up to 60 m²: 5, open or larger: 7).
+# The other values are the app's own estimates: P118 has no figure for them.
+OCCUPANCY_DENSITY = {
+    "office": 5.0,
+    "large_office": 7.0,
     "conference": 2.0,
     "corridor": 999.0,
     "stairwell": 999.0,
@@ -46,7 +38,7 @@ TOOL_CONFIG = {
     },
     "p118_validator": {
         "name": "P118 Validator",
-        "description": "Validates floor plans against Romanian P118 fire safety regulations",
+        "description": "Validates floor plans against the Romanian fire safety standard P118/1-2025",
         "input_type": "FloorPlan",
         "output_type": "List[Violation]",
     },

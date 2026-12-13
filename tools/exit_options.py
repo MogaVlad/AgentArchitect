@@ -1,8 +1,8 @@
 """
 New exit check — where could another exit go, and which findings would it really remove?
 
-Every wall that faces outside gets a trial exit in its middle, one at a time, as wide as
-P118's minimum for an exit. The P118, dead-end and exit load checks then run again on that
+Every wall that faces outside gets a trial exit in its middle, one at a time, as wide as the
+lanes of people the exits still lack (P118's minimum of one lane when they lack none). The P118, dead-end and exit load checks then run again on that
 plan, and the findings that are gone are listed. The plan itself is never changed.
 
 This is a what-if analysis, so it reports no violations.
@@ -11,7 +11,7 @@ This is a what-if analysis, so it reports no violations.
 import math
 from typing import Dict, List, Tuple
 
-import config
+from tools import p118_rules as p118
 from tools.exit_load import compute_exit_load
 from tools.p118_validator import validate_p118
 from tools.pathfinding import _extract_plan_data, find_all_travel_distances
@@ -101,7 +101,9 @@ def find_exit_options(inputs: Dict) -> dict:
     plan = _extract_plan_data(inputs)
     spaces = [s for s in plan.get("rooms", []) + plan.get("corridors", []) if len(s.get("polygon") or []) >= 3]
     polygons = {s["id"]: [(float(p[0]), float(p[1])) for p in s["polygon"]] for s in spaces}
-    width = config.P118_MIN_DOOR_WIDTH_EXIT
+    people = sum(r.get("occupancy", 0) or 0 for r in plan.get("rooms", []))
+    lanes = sum(p118.flows(ex.get("width")) for ex in plan.get("exits", []))
+    width = p118.width_for(p118.flows_needed(people, p118.limits_for(plan)) - lanes)
     before, distances = _findings(plan), find_all_travel_distances(plan)
 
     options, useless, inside = [], [], []

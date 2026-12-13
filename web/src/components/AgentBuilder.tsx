@@ -141,7 +141,7 @@ export default function AgentBuilder({ onCancel, onSaved }: Props) {
               <input
                 aria-label={`Rule ${i + 1}`}
                 value={c}
-                placeholder="Minimum door width 0.9 m for rooms and 1.2 m for exits (P118 Art. 3.6.11)"
+                placeholder="Every escape door is at least 0.80 m wide (P118/1-2025 Art. 2.5.11.1)"
                 onChange={(e) => set('constraints', form.constraints.map((x, j) => (j === i ? e.target.value : x)))}
               />
               <button type="button" className="icon-button" aria-label={`Remove rule ${i + 1}`} onClick={() => set('constraints', form.constraints.filter((_, j) => j !== i))}>

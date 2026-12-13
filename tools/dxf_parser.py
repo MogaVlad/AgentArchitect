@@ -361,7 +361,9 @@ def _classify_room_type(label: str, is_corridor: bool) -> str:
 
 
 def _estimate_occupancy(area: float, room_type: str) -> int:
-    density = getattr(config, "P118_OCCUPANCY_DENSITY", {}).get(room_type, 10.0)
+    if room_type == "office" and area > 60:
+        room_type = "large_office"
+    density = config.OCCUPANCY_DENSITY.get(room_type, 10.0)
     return max(1, int(round(area / max(density, 0.1))))
 
 

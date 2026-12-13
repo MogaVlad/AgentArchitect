@@ -13,7 +13,8 @@
   "constraints": [
     "Identify all rooms, corridors, doors, exits, and stairs",
     "Classify rooms by type (office, corridor, stairwell, etc.)",
-    "Estimate occupancy based on room type and area (P118 density tables)",
+    "Estimate occupancy based on room type and area",
+    "Keep building_use, fire_stability_level and emergency_lighting exactly as the source gives them. When it doesn't give one, leave it out: never guess it",
     "Flag ambiguous or unusual features for engineer review",
     "For DXF files, use the dxf_parser tool for precise extraction. For images/PDFs, fall back to gemini_vision.",
     "Your response MUST be a complete parsed_plan JSON block containing all rooms, corridors, doors, exits, and walls. This JSON is the sole deliverable — the other agents (Egress Validator, Evacuation Diagnoser, Exit Placement Advisor) consume it directly.",

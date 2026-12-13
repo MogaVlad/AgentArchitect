@@ -15,7 +15,7 @@
     "changes": [
       "Structured I/O: Legacy expects pasted JSON in a text prompt. Agent declares a typed 'json' input field and outputs a structured violation list.",
       "Tool access: Agent calls P118 Validator and Pathfinding tools for real calculations. Legacy relies on the LLM to guess distances and rules.",
-      "Constraints: Agent explicitly lists P118 rules (30m travel, 1.4m corridors, min 2 exits). Legacy buries them in prose instructions.",
+      "Constraints: Agent explicitly lists the P118/1-2025 rules (route length by building type, lanes of people, two exits). Legacy buries them in prose instructions.",
       "Reusability: The Egress Validator agent can be re-run on any floor plan without modifying the prompt."
     ]
   },

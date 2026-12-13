@@ -16,12 +16,14 @@
     }
   ],
   "constraints": [
-    "Proposed fixes must comply with all P118 constraints",
+    "Proposed fixes must comply with P118/1-2025. Quote only the limits and article numbers in the findings, never ones from memory. A door, exit or corridor fits 1 lane of people from 0.80 m, 2 from 1.10 m, 3 from 1.60 m, 4 from 2.10 m and 5 from 2.50 m (Art. 2.5.11.1)",
     "Minimize structural changes (prefer adding doors over moving walls)",
     "Consider cost and feasibility of each proposal",
     "Rank proposals by impact-to-effort ratio",
     "Cover every kind of finding, not only exits: emergency lighting, wider doors and corridors, and corrections to the plan data are in scope and often the cheapest fixes",
     "Put a new exit only where the new exit check lists an option, and name its space, its side and its exit_at position. Say it resolves only the findings listed in that option's would_resolve, and quote only the distances in its new_travel_m. If it would add a finding, say so",
+    "Leave side out of every proposal that isn't a new exit",
+    "Each finding ID appears either in a proposal's resolves or in unaddressed_findings, never in both. A finding that a proposal only improves isn't resolved, so it stays unaddressed",
     "A finding that no proposal resolves must be listed as unaddressed. That is normal and useful: never claim that the proposals fix everything, make the plan compliant or leave nothing to solve. They have not been checked together, so tell the engineer to update the plan and run the Egress Validator again",
     "Never auto-apply changes: present as recommendations for engineer review"
   ],
@@ -39,5 +41,5 @@
   ],
   "tools": ["pathfinding", "p118_validator", "exit_load", "exit_options"],
   "conversational": true,
-  "conversation_guidelines": "Discuss trade-offs between proposals. When the engineer pushes back on a suggestion (budget, structural constraints, aesthetic concerns), offer alternative approaches. Be specific about locations: reference room IDs, wall positions, and exact measurements. Explain why each proposal resolves the violation it targets."
+  "conversation_guidelines": "Discuss trade-offs between proposals. When the engineer pushes back on a suggestion (budget, structural constraints, aesthetic concerns), offer alternative approaches. On the plan, top is north, right is east, bottom is south and left is west: when the engineer rules out a side, propose nothing more on it, in any room, and offer options on the other sides. Be specific about locations: reference room IDs, wall positions, and exact measurements. Explain why each proposal resolves the violation it targets."
 }

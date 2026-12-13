@@ -34,8 +34,20 @@ def _findings(plan, tools=("p118_validator", "structural_checker")):
 def test_dead_ends_come_from_the_structural_checker_only():
     for name in sorted(os.listdir(PLANS)):
         assert not [v for v in validate_p118(_plan(name)) if "dead_end" in v["rule"]], name
-    school = _plan("example_school.json")  # C1 holds two exits, C2 has no way in
-    assert [v["location"] for v in detect_dead_ends(school)] == ["C2"]
+    school = _plan("example_school.json")  # C1 holds two exits; C2 has a door to the library and one to the gym
+    assert detect_dead_ends(school) == []
+    school["doors"] = [d for d in school["doors"] if "C2" not in d["connects"]]
+    assert [(v["rule"], v["location"]) for v in detect_dead_ends(school)] == [("blocked_corridor", "C2")]
+
+
+def test_the_school_doors_are_on_the_walls_they_open():
+    school = _plan("example_school.json")
+    walls = {s["id"]: s["polygon"] for s in school["rooms"] + school["corridors"]}
+    for door in school["doors"]:
+        x, y = door["position"]
+        for space in door["connects"]:
+            xs, ys = [p[0] for p in walls[space]], [p[1] for p in walls[space]]
+            assert x in (min(xs), max(xs)) and min(ys) <= y <= max(ys), (door["id"], space)
 
 
 # C4: one problem, one finding.
@@ -100,14 +112,15 @@ def test_validator_checks_capacity_for_the_building_only():
         "exits": [{"id": "E1", "room_id": "HALL", "width": 1.2}, {"id": "E2", "room_id": "C9", "width": 1.2}],
     }
     capacity = [v for v in validate_p118(plan) if v["rule"] == "exit_capacity"]
-    assert capacity == []  # 150 people, 192 places in total; the old check flagged E1 (96)
-    plan["rooms"][0]["occupancy"] = 200
+    assert capacity == []  # 150 people need 3 lanes and the two exits have 2 each; E1 alone couldn't take them
+    plan["rooms"][0]["occupancy"] = 281  # 5 lanes
     assert [v["location"] for v in validate_p118(plan) if v["rule"] == "exit_capacity"] == ["building"]
 
 
 # C7: a missing width is reported, not assumed.
 def test_missing_widths_are_reported_not_assumed():
     plan = {
+        "building_use": "office", "fire_stability_level": "II",
         "rooms": [{"id": "R1", "name": "Office", "polygon": _box(0, 2, 5, 7), "area": 25, "occupancy": 60}],
         "corridors": [{"id": "C1", "name": "Corridor", "polygon": _box(0, 0, 10, 2), "length": 10}],
         "doors": [{"id": "D1", "connects": ["R1", "C1"]}],
@@ -157,7 +170,10 @@ def test_agents_run_the_new_tools_and_the_report_shows_them():
 
     client, _ = _client()
     api_app._runner = AgentRunner(_FailingClient(RAW_ERRORS["service_error"]))
-    added = client.post("/api/plans", json={"filename": "x.json", "content": _office_json(name="Tool Report")}).json()
+    plan = json.loads(_office_json(name="Tool Report"))
+    plan["rooms"][1]["occupancy"] = 70  # 147 people, and the 1.2 m exit takes 140
+    crowded = json.dumps(plan)
+    added = client.post("/api/plans", json={"filename": "x.json", "content": crowded}).json()
     res = client.post("/api/agents/egress_validator/run", json={"plan_id": added["id"]})
     result = json.loads(res.text.splitlines()[-1])
     assert result["answer_source"] == "tools"

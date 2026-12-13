@@ -22,9 +22,14 @@ const RULE_NAMES: Record<string, string> = {
   exit_capacity: 'Exit capacity',
   exit_load: 'Exit overloaded',
   exit_count: 'Too few exits',
-  room_exit_count: 'Too few exits from room',
-  emergency_lighting: 'Emergency lighting missing',
+  room_exit_capacity: 'Doors too narrow for the room',
+  crowded_room: 'Crowded room',
+  missing_data: 'Missing from the plan',
+  borderline_travel_distance: 'Travel distance near the limit',
+  borderline_dead_end_corridor: 'Dead end near the limit',
+  emergency_lighting: 'Emergency lighting',
   blocked_room: 'Room has no path to an exit',
+  blocked_corridor: 'Corridor has no path to an exit',
   borderline_corridor_width: 'Corridor width near the limit',
   anomaly_no_doors: 'Space has no doors',
   anomaly_overlapping_spaces: 'Spaces overlap',
@@ -42,10 +47,32 @@ const RULE_UNITS: Record<string, string> = {
   door_width: 'm',
   corridor_width: 'm',
   borderline_corridor_width: 'm',
+  borderline_travel_distance: 'm',
+  borderline_dead_end_corridor: 'm',
   exit_capacity: 'people',
+  room_exit_capacity: 'people',
+  crowded_room: 'people',
   exit_load: 'people',
   exit_count: 'exits',
 }
+
+/** The building types P118/1-2025 has limits for: the keys of USES in tools/p118_rules.py. */
+export const BUILDING_USES: Record<string, string> = {
+  residential: 'Apartment building',
+  office: 'Office',
+  commercial: 'Shop or restaurant',
+  hospital: 'Hospital',
+  clinic: 'Clinic',
+  culture: 'Cultural building',
+  preschool: 'Nursery school',
+  school: 'School',
+  university: 'University',
+  hotel: 'Hotel',
+  worship: 'Place of worship',
+  sport: 'Sports building',
+}
+
+export const STABILITY_LEVELS = ['I', 'II', 'III', 'IV', 'V']
 
 const humanize = (id: string) => {
   const s = id.replace(/[_-]+/g, ' ').trim()

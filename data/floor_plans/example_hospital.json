@@ -2,6 +2,8 @@
   "id": "hospital_floor1",
   "name": "Example Hospital — Ground Floor",
   "floor": 0,
+  "building_use": "hospital",
+  "fire_stability_level": "II",
   "rooms": [
     {
       "id": "R1",
@@ -66,7 +68,8 @@
       "length": 38.0,
       "connects": ["R1", "R2", "R3", "R4", "R5", "R6"],
       "polygon": [[12, 0], [14, 0], [14, 20], [12, 20]],
-      "floor": 0
+      "floor": 0,
+      "emergency_lighting": true
     },
     {
       "id": "C2",
@@ -75,7 +78,8 @@
       "length": 18.0,
       "connects": ["R2", "R3", "R4", "R5"],
       "polygon": [[26, 0], [28, 0], [28, 18], [26, 18]],
-      "floor": 0
+      "floor": 0,
+      "emergency_lighting": true
     }
   ],
   "doors": [

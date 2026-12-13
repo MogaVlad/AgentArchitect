@@ -6,19 +6,18 @@ same way the pathfinding tool measures travel distance. When several exits are
 equally near (exits with no position in one space all sit at its centre), the
 room's people are shared between them in proportion to their widths.
 
-An exit's capacity is its width x P118_EXIT_CAPACITY_PER_METER (P118 Art. 3.6.9),
-the same rule the P118 validator applies to the building as a whole. An exit
-with no width gets no capacity and no finding here: the validator reports the
-missing width.
+An exit's capacity is the number of lanes of people its width fits times the people one
+lane takes (P118/1-2025 Art. 2.5.11.1 and 2.5.12.1). P118 itself asks this of the exits together,
+which the P118 validator checks; one exit that gets more people than it fits is this tool's own
+warning, so it is minor. An exit with no width gets no capacity and no finding here: the
+validator reports the missing width.
 """
 
 import math
 from typing import Dict
 
-import config
+from tools import p118_rules as p118
 from tools.pathfinding import _dijkstra, _exit_points, _extract_plan_data, _route_graph
-
-ARTICLE = "P118 Art. 3.6.9"
 
 
 def compute_exit_load(inputs: Dict) -> dict:
@@ -32,6 +31,7 @@ def compute_exit_load(inputs: Dict) -> dict:
         }
     """
     plan = _extract_plan_data(inputs)
+    limits = p118.limits_for(plan)
     graph = _route_graph(plan)
     exit_points = _exit_points(graph)
 
@@ -42,7 +42,7 @@ def compute_exit_load(inputs: Dict) -> dict:
             "exit": ex["id"],
             "space": ex.get("room_id", ""),
             "width_m": width,
-            "capacity": None if width is None else round(width * config.P118_EXIT_CAPACITY_PER_METER, 1),
+            "capacity": None if width is None else p118.flows(width) * limits.people_per_flow,
             "load": 0.0,
             "rooms": [],
         }
@@ -76,13 +76,14 @@ def compute_exit_load(inputs: Dict) -> dict:
             violations.append({
                 "id": f"EL{len(violations) + 1:02d}",
                 "rule": "exit_load",
-                "article": ARTICLE,
-                "severity": "major",
+                "article": p118.ART_FLOW_COUNT,
+                "severity": "minor",
                 "location": entry["exit"],
                 "description": (
                     f"Exit '{entry['exit']}' is the nearest exit for {entry['load']:g} people "
-                    f"({', '.join(r['room'] for r in entry['rooms'])}), but its {entry['width_m']:g} m width "
-                    f"takes only {cap:g} ({config.P118_EXIT_CAPACITY_PER_METER} people per metre)."
+                    f"({', '.join(r['room'] for r in entry['rooms'])}), but its {entry['width_m']:g} m width fits "
+                    f"{p118.lanes_text(p118.flows(entry['width_m']))} of people, which takes {cap:g}. Some would have to "
+                    f"use another exit."
                 ),
                 "measured_value": entry["load"],
                 "threshold_value": cap,
